@@ -1,75 +1,98 @@
-// components/project/ProjectHeader.jsx
-'use client'
+import Link from 'next/link'
+import { ArrowLeft, ExternalLink, Star } from 'lucide-react'
+import CopyButton from '@/components/project/CopyButton'
+import { Button } from '@/components/ui/button'
 
-// Needs 'use client' for the copy-to-clipboard button
-import { useState } from 'react'
-
-const statusConfig = {
-  ACTIVE:    { label: 'Active',    class: 'bg-green-100 text-green-700' },
-  COMPLETED: { label: 'Completed', class: 'bg-blue-100 text-blue-700' },
-  ON_HOLD:   { label: 'On Hold',   class: 'bg-yellow-100 text-yellow-700' },
-}
-
-export default function ProjectHeader({ project, portalLink }) {
-  const [copied, setCopied] = useState(false)
-  const status = statusConfig[project.status]
-
-  const copyPortalLink = () => {
-    // navigator.clipboard is the browser API to copy text
-    navigator.clipboard.writeText(portalLink)
-    setCopied(true)
-    // Reset button text after 2 seconds
-    setTimeout(() => setCopied(false), 2000)
-  }
-
+export default function ProjectHeader({ name, description, status, rating, client, portalLink }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6">
+    <header id="overview" className="@container mb-8 scroll-mt-24 border-b border-fp-text-tertiary/25 pb-6">
+      <nav aria-label="Project navigation">
+        <Link
+          href="/dashboard"
+          className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md text-sm font-medium text-fp-text-secondary transition-colors hover:text-fp-text-primary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-fp-accent motion-reduce:transition-none"
+        >
+          <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" />
+          Dashboard
+        </Link>
+      </nav>
 
-      {/* Top row — name + status */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">
-            {project.name}
+      <div className="mt-4 flex flex-col gap-5 @3xl:flex-row @3xl:items-start @3xl:justify-between">
+        <div className="min-w-0">
+          <h1 className="max-w-4xl wrap-anywhere text-2xl font-semibold tracking-tight text-fp-text-primary sm:text-4xl">
+            {name}
           </h1>
-          {project.description && (
-            <p className="text-sm text-gray-500 mt-1">
-              {project.description}
+          {description && (
+            <p className="mt-3 max-w-2xl wrap-anywhere text-pretty text-sm leading-relaxed text-fp-text-secondary">
+              {description}
             </p>
           )}
+
+          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-xs text-fp-text-secondary @lg:flex @lg:flex-wrap @lg:gap-x-8 [&_dd]:mt-1 [&_dd]:text-sm [&_dd]:font-medium [&_dd]:text-fp-text-primary">
+            <div>
+              <dt>Status</dt>
+              <dd className="flex items-center gap-2">
+                <span className={`size-2 shrink-0 rounded-full bg-current ${status.className}`} aria-hidden="true" />
+                {status.label}
+              </dd>
+            </div>
+
+            {client && (
+              <>
+                <div className="min-w-0 max-w-full">
+                  <dt>Client</dt>
+                  <dd className="wrap-anywhere">{client.name ?? 'Unassigned'}</dd>
+                </div>
+                {(client.name || client.lastSeen) && (
+                  <div>
+                    <dt>Last seen</dt>
+                    <dd className="tabular-nums">{client.lastSeen ?? 'Not viewed yet'}</dd>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div>
+              <dt>Review</dt>
+              <dd className="flex items-center gap-2 tabular-nums">
+                {rating ? (
+                  <>
+                    <Star className="size-4 text-fp-text-secondary" strokeWidth={1.5} aria-hidden="true" />
+                    {rating}/5
+                  </>
+                ) : 'No review yet'}
+              </dd>
+            </div>
+          </dl>
         </div>
-        <span className={`text-xs px-2 py-1 rounded-full font-medium ${status.class}`}>
-          {status.label}
-        </span>
-      </div>
 
-      <hr className="my-4 border-gray-100" />
-
-      {/* Bottom row — client info + portal link */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-
-        <div>
-          <p className="text-xs text-gray-400">Client</p>
-          <p className="text-sm font-medium text-gray-700">
-            {project.client?.name}
-          </p>
-          <p className="text-xs text-gray-400">
-            {project.client?.email}
-          </p>
-        </div>
-
-        {/* Portal link copy button */}
-        {project.client && (
-          <button
-            onClick={copyPortalLink}
-            className="flex items-center gap-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-sm text-gray-700 px-4 py-2 rounded-lg transition-colors"
-          >
-            {/* Show checkmark after copy, link icon before */}
-            {copied ? '✅' : '🔗'}
-            {copied ? 'Link Copied!' : 'Copy Client Portal Link'}
-          </button>
+        {client && (
+          portalLink ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <CopyButton
+                value={portalLink}
+                label="Copy portal link"
+                className="h-10 min-w-36 cursor-pointer justify-center rounded-lg border border-fp-text-tertiary/50 px-3 text-fp-text-secondary hover:bg-fp-surface hover:text-fp-text-primary active:bg-fp-raised motion-reduce:transition-none"
+              />
+              <Button
+                asChild
+                className="h-10 cursor-pointer rounded-lg bg-fp-accent px-3 text-xs font-semibold text-fp-base transition-colors hover:bg-fp-accent-hover active:bg-fp-accent-hover focus-visible:ring-fp-accent motion-reduce:transition-none"
+              >
+                <Link
+                  href={portalLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open portal for ${name} (opens in a new tab)`}
+                >
+                  Open portal
+                  <ExternalLink className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          ) : (
+            <p className="shrink-0 text-xs text-fp-text-secondary">Portal link unavailable</p>
+          )
         )}
-
       </div>
-    </div>
+    </header>
   )
 }

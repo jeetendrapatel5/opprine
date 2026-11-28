@@ -6,6 +6,8 @@ import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
+import { getProjectsSearch } from '@/lib/dashboard-projects'
+import { hasImplicitProjectAccess } from '@/lib/project'
 import { can } from '@/lib/project-permissions'
 import Link from 'next/link'
 import {
@@ -92,7 +94,7 @@ export default async function ProjectsPage({ searchParams }) {
   // implicit access everywhere else in the app — see
   // requireProjectMembership in lib/project.js). Everyone else only
   // sees projects they actually have a ProjectMember row on.
-  const isImplicitOwnerOrAdmin = ['OWNER', 'ADMIN'].includes(membership.role)
+  const isImplicitOwnerOrAdmin = hasImplicitProjectAccess(membership.role)
 
   // A user can be PROJECT_MANAGER on one project and CONTRIBUTOR on
   // another AT THE SAME TIME — role isn't uniform across this list,
@@ -126,6 +128,12 @@ export default async function ProjectsPage({ searchParams }) {
     : myMemberships.filter((m) => can(m.role, 'viewInvoices')).map((m) => m.projectId)
 
   const q = (first(sp?.q) ?? '').trim()
+  const { canSearchClients, searchFilter } = getProjectsSearch({
+    query: q,
+    userId: session.user.id,
+    workspaceRole: membership.role,
+    projectMemberships: myMemberships,
+  })
   const statusParam = (first(sp?.status) ?? '').toUpperCase()
   const status = VALID_STATUSES.has(statusParam) ? statusParam : null
   const sortParam = first(sp?.sort) ?? 'newest'
@@ -145,14 +153,7 @@ export default async function ProjectsPage({ searchParams }) {
     ...accessScope,
     ...(status ? { status } : {}),
     ...(financial === 'unpaid' ? { invoices: { some: { status: 'UNPAID' } } } : {}),
-    ...(q
-      ? {
-          OR: [
-            { name: { contains: q, mode: 'insensitive' } },
-            { client: { name: { contains: q, mode: 'insensitive' } } },
-          ],
-        }
-      : {}),
+    ...searchFilter,
   }
 
   const orderBy =
@@ -269,6 +270,7 @@ export default async function ProjectsPage({ searchParams }) {
           }
         >
           <ProjectsToolbar
+            canSearchClients={canSearchClients}
             resultsLabel={resultsLabel}
             financialChip={
               financial === 'unpaid'

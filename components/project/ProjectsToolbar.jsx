@@ -17,7 +17,7 @@ const SORT_OPTIONS = [
   { value: 'name', label: 'Name (A–Z)' },
 ]
 
-export default function ProjectsToolbar() {
+export default function ProjectsToolbar({ canSearchClients = false }) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -26,6 +26,7 @@ export default function ProjectsToolbar() {
   const currentQ = searchParams.get('q') ?? ''
   const currentStatus = searchParams.get('status') ?? ''
   const currentSort = searchParams.get('sort') ?? 'newest'
+  const searchLabel = canSearchClients ? 'Search projects or clients' : 'Search projects'
 
   const searchInputRef = useRef(null)
   const clearButtonRef = useRef(null)
@@ -110,8 +111,8 @@ export default function ProjectsToolbar() {
           type="text"
           defaultValue={currentQ}
           onChange={handleSearchChange}
-          placeholder="Search projects or clients…"
-          aria-label="Search projects"
+          placeholder={`${searchLabel}…`}
+          aria-label={searchLabel}
           className="h-9 w-full rounded-lg border border-fp-border bg-fp-surface pl-9 pr-8 text-sm text-fp-text-primary placeholder:text-fp-text-tertiary transition-colors duration-150 focus:border-fp-accent/40 focus:outline-none focus:ring-2 focus:ring-fp-accent/30"
         />
         <button
