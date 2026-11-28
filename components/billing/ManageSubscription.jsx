@@ -1,31 +1,7 @@
 'use client'
 
-// components/billing/ManageSubscription.jsx
-//
-// Shows the workspace's current Subscription row (status, renewal date,
-// billing cycle) and lets the owner cancel it. Doesn't create any new
-// billing logic — both cancel paths just call your existing
-// app/api/billing/cancel/route.js, which already handles the
-// cancel-at-period-end vs immediate distinction and the PENDING edge
-// case server-side. This component is purely: display state, confirm,
-// call the route, refresh.
-//
-// Only rendered by the page at all when a Subscription row with a real
-// razorpaySubscriptionId exists — i.e. never for a workspace that's
-// simply on FREE with no billing history.
-//
-// WHAT CHANGED IN THIS VERSION: only presentation.
-//   - The one-line sentence ("Pro · Monthly billing · renews ...") became a
-//     small set of labelled facts (Plan / Billing / Renews or Access ends).
-//   - Status is a coloured dot + plain text instead of coloured text.
-//   - The section has id="manage-subscription" so the plan cards can link
-//     here ("cancel your current subscription").
-//   - cancel(), the confirm dialogs, the fetch call and the canCancel rule
-//     are exactly as before.
-
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { titleCasePlan } from '@/lib/billing/format'
 import { buttonStyles, StatusDot } from './ui'
 
 // `tone` picks the dot colour (see DOT_TONES in ui.jsx).
@@ -114,10 +90,10 @@ export default function ManageSubscription({ subscription, isOwner }) {
     <section
       id="manage-subscription"
       aria-labelledby="manage-subscription-title"
-      className="mt-12 scroll-mt-8 rounded-xl border border-fp-text-primary/10 bg-fp-surface p-6"
+      className="mt-10 scroll-mt-20 rounded-2xl border border-fp-text-primary/10 bg-fp-surface p-6 sm:p-8"
     >
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="manage-subscription-title" className="text-base font-medium text-fp-text-primary">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="manage-subscription-title" className="text-2xl font-semibold tracking-tight text-fp-text-primary">
           Your subscription
         </h2>
         <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm text-fp-text-secondary">
@@ -126,8 +102,8 @@ export default function ManageSubscription({ subscription, isOwner }) {
         </span>
       </div>
 
-      <dl className="mt-6 grid gap-4 sm:grid-cols-3">
-        <Detail label="Plan" value={titleCasePlan(subscription.plan)} />
+      <dl className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <Detail label="Plan" value={subscription.planName} />
         <Detail label="Billing" value={subscription.billingCycle === 'YEARLY' ? 'Yearly' : 'Monthly'} />
         {dateDetail && <Detail label={dateDetail.label} value={dateDetail.value} />}
       </dl>
@@ -164,7 +140,7 @@ export default function ManageSubscription({ subscription, isOwner }) {
                 type="button"
                 onClick={() => cancel(true)}
                 disabled={loading}
-                className="inline-flex h-10 items-center rounded-lg text-sm font-medium text-fp-danger underline-offset-4 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-accent disabled:pointer-events-none disabled:opacity-50"
+                className="inline-flex min-h-11 cursor-pointer items-center rounded-lg text-sm font-medium text-fp-text-secondary underline-offset-4 transition-colors duration-200 hover:text-fp-text-primary motion-reduce:transition-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-accent disabled:pointer-events-none disabled:opacity-50"
               >
                 Cancel immediately instead
               </button>

@@ -1,6 +1,6 @@
 // app/api/billing/checkout/route.js
 //
-// POST { plan: 'PRO' | 'TEAM', billingCycle: 'MONTHLY' | 'YEARLY', currency?: 'INR' | 'USD' | 'EUR' }
+// POST { plan: 'STARTER' | 'PRO' | 'TEAM', billingCycle: 'MONTHLY' | 'YEARLY', currency?: 'INR' | 'USD' | 'EUR' }
 //
 // Creates a Razorpay subscription for the owner's workspace and returns
 // what the Checkout widget needs. The workspace's Subscription row is not
@@ -13,7 +13,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { razorpay } from '@/lib/billing/razorpay'
-import { getPricing, isSelfServeAvailable, BASE_CURRENCY } from '@/lib/billing/plans'
+import { getPlanConfig, getPricing, isSelfServeAvailable, BASE_CURRENCY, SELF_SERVE_PLANS } from '@/lib/billing/plans'
 import { assertRazorpayPlanMatches } from '@/lib/billing/plan-verification'
 import { createCheckout } from '@/lib/billing/checkout'
 import { requireWorkspaceMembership, requireRole } from '@/lib/workspace'
@@ -55,7 +55,7 @@ export async function POST(request) {
 
     const { plan, billingCycle, currency = BASE_CURRENCY } = await request.json()
 
-    if (!['PRO', 'TEAM'].includes(plan)) {
+    if (!SELF_SERVE_PLANS.includes(plan)) {
       return Response.json(
         { error: 'This plan is not available for self-serve checkout.' },
         { status: 400 }
@@ -65,12 +65,13 @@ export async function POST(request) {
       return Response.json({ error: 'Invalid billing cycle.' }, { status: 400 })
     }
 
+    const { displayName } = getPlanConfig(plan)
     if (!isSelfServeAvailable(plan, billingCycle, currency)) {
       return Response.json(
         {
           error:
             currency === BASE_CURRENCY
-              ? `${billingCycle === 'YEARLY' ? 'Yearly' : 'This'} billing is not available for the ${plan} plan. Choose monthly billing.`
+              ? `${billingCycle === 'YEARLY' ? 'Yearly' : 'This'} billing is not available for ${displayName}.`
               : `Billing in ${String(currency).slice(0, 3)} is not available.`,
         },
         { status: 400 }
@@ -84,7 +85,7 @@ export async function POST(request) {
     if (!pricing || !pricing.razorpayPlanId) {
       console.error('Razorpay plan id is not configured:', { plan, billingCycle, currency })
       return Response.json(
-        { error: `Pricing is not configured for ${plan} / ${billingCycle}.` },
+        { error: `Pricing is not configured for ${displayName} / ${billingCycle}.` },
         { status: 500 }
       )
     }
@@ -94,7 +95,7 @@ export async function POST(request) {
     } catch (error) {
       console.error('Razorpay plan verification failed:', error?.message ?? error)
       return Response.json(
-        { error: `Pricing is not available for ${plan} / ${billingCycle} right now.` },
+        { error: `Pricing is not available for ${displayName} / ${billingCycle} right now.` },
         { status: 500 }
       )
     }

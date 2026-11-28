@@ -5,7 +5,7 @@ import styles from './landing.module.css'
 
 const steps = [
   ['Set up the project', 'Add milestones to your workspace and share a private project link with your client.'],
-  ['Show progress as you work', 'Post project updates, or connect GitHub on Pro or Team to get summaries in plain language.'],
+  ['Show progress as you work', 'Post project updates, or connect GitHub on Studio or Agency to get summaries in plain language.'],
   ['Review, deliver and invoice', 'Share the files, request approval and give your client a place to find the invoice.'],
 ]
 

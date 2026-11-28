@@ -743,6 +743,7 @@ enum Plan {
   PRO
   TEAM
   ENTERPRISE
+  STARTER
 }
 
 enum Status {

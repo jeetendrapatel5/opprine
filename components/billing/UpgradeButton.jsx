@@ -48,7 +48,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { titleCasePlan } from '@/lib/billing/format'
 import { buttonStyles, Spinner, StatusDot } from './ui'
 
 const RAZORPAY_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js'
@@ -103,7 +102,8 @@ async function pollForPlanActivation(expectedPlan) {
 }
 
 export default function UpgradeButton({
-  plan, // 'PRO' | 'TEAM'
+  plan,
+  displayName,
   billingCycle, // 'MONTHLY' | 'YEARLY'
   currency = 'INR', // 'INR' | 'USD' | 'EUR'
   prefill, // { name, email } — optional
@@ -163,7 +163,7 @@ export default function UpgradeButton({
         key: razorpayKeyId,
         subscription_id: subscriptionId,
         name: 'Opprine',
-        description: `${titleCasePlan(plan)} plan — ${billingCycle === 'YEARLY' ? 'yearly' : 'monthly'}`,
+        description: `${displayName} plan — ${billingCycle === 'YEARLY' ? 'yearly' : 'monthly'}`,
         prefill: {
           name: prefill?.name || '',
           email: prefill?.email || '',
@@ -196,7 +196,7 @@ export default function UpgradeButton({
       setStatus('error')
       setErrorMessage(err.message || 'Something went wrong starting checkout.')
     }
-  }, [plan, billingCycle, currency, prefill, waitForActivation])
+  }, [plan, displayName, billingCycle, currency, prefill, waitForActivation])
 
   // ── Presentation only from here down ──────────────────────────────────
 
@@ -243,7 +243,7 @@ export default function UpgradeButton({
             Opening secure checkout…
           </>
         ) : (
-          `Upgrade to ${titleCasePlan(plan)}`
+          `Upgrade to ${displayName}`
         )}
       </button>
       {status === 'error' && (

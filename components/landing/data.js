@@ -37,7 +37,7 @@ export const PRICING_TIERS = plans.map(([key, description]) => {
 export const FAQS = [
   ['Who is Opprine for?', 'Opprine is built for freelance web developers and small web agencies that need to keep clients informed and move projects through review, delivery and payment.'],
   ['Do my clients need an account?', 'No. Share the private link to their project and they can open the portal without creating an account. Share it only with people who should have access.'],
-  ['Do I have to connect GitHub?', 'No. You can manage milestones and share a client portal without connecting a repository. GitHub commit summaries are available on Pro and Team.'],
+  ['Do I have to connect GitHub?', 'No. You can manage milestones and share a client portal without connecting a repository. GitHub commit summaries are available on Studio and Agency.'],
   ['What can clients see in the portal?', 'The portal shows client visible milestones, updates, files, approval requests and invoices. Internal project notes stay in the studio workspace.'],
   ['How does Opprine record a client approval?', 'Send the milestone for review. The client can approve it or request changes, and the response is recorded with the project.'],
   ['Can I start without paying?', 'Yes. The Free plan includes two projects, two clients and one workspace member. You can upgrade from your dashboard when you need more.'],
