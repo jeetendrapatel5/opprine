@@ -5,23 +5,17 @@
 // Because JSON cannot carry binary file data. FormData is the standard
 // multipart format that handles both text fields and file blobs together.
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import cloudinary from '@/lib/cloudinary'
 import { requireProjectMembership } from '@/lib/project'
 import { handleApiError } from '@/lib/http-errors'
 import { recordActivity } from '@/lib/project-activity'
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
     // ── 1. Auth check ──────────────────────────────────────────────────────
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: milestoneId } = await params
 
     // ── 2. Project check ───────────────────────────────────────────────────
@@ -47,6 +41,7 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: 'Milestone not found' }, { status: 404 })
     }
 
+    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
     await requireProjectMembership(session.user.id, milestone.projectId)
 
     // ── 3. Parse FormData ──────────────────────────────────────────────────
@@ -117,4 +112,4 @@ export async function POST(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

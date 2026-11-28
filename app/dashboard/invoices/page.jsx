@@ -1,3 +1,4 @@
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { getServerSession } from 'next-auth'
 import { authOptions } from "@/lib/auth"
 import { redirect } from 'next/navigation'
@@ -215,7 +216,8 @@ function NoResultsState() {
 
 export default async function InvoicesPage({ searchParams }) {
   const session = await getServerSession(authOptions)
-  if (!session) redirect('/signin')
+  if (!session?.user?.id) redirect('/signin')
+  const { workspaceId } = await requirePaidDashboardWorkspace(session.user.id)
 
   const params = await searchParams
   const statusFilter = params?.status ?? 'all'
@@ -223,7 +225,7 @@ export default async function InvoicesPage({ searchParams }) {
 
   const [invoices, projects] = await Promise.all([
     prisma.invoice.findMany({
-      where: { project: { userId: session.user.id } },
+      where: { project: { workspaceId, userId: session.user.id } },
       include: {
         project: {
           select: { id: true, name: true, client: { select: { name: true, email: true } } },
@@ -233,7 +235,7 @@ export default async function InvoicesPage({ searchParams }) {
       orderBy: { createdAt: 'desc' },
     }),
     prisma.project.findMany({
-      where: { userId: session.user.id },
+      where: { workspaceId, userId: session.user.id },
       select: {
         id: true,
         name: true,

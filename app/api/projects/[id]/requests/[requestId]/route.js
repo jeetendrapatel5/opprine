@@ -17,20 +17,14 @@
 // Wrong-state attempts (e.g. accepting a request that is still open) return
 // 409 with a readable message.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { handleApiError } from '@/lib/http-errors'
 import { readJsonBody } from '@/lib/client-request-validation'
 import { updateClientRequest } from '@/lib/client-requests'
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: projectId, requestId } = await params
     const input = await readJsonBody(request)
     const updated = await updateClientRequest({
@@ -43,4 +37,4 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })

@@ -1,9 +1,8 @@
 // app/api/milestones/[id]/route.js
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth"
 import { v2 as cloudinary } from "cloudinary";
 import { sendEmail } from "@/lib/email";
 import { milestoneReadyForReviewEmail } from "@/lib/emailTemplates";
@@ -21,13 +20,8 @@ const STATUS_CHANGE_EVENTS = {
   COMPLETED: "MILESTONE_COMPLETED",
 };
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id } = await params;
     const contentType = request.headers.get("content-type") ?? "";
     const isMultipart = contentType.includes("multipart/form-data");
@@ -145,6 +139,7 @@ export async function PATCH(request, { params }) {
     // client data would leak straight into a Contributor's response —
     // worth a comment at the return site so nobody "simplifies" this
     // later without noticing.
+    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, milestone.projectId);
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to update this milestone.');
@@ -247,15 +242,10 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id } = await params;
 
     const milestone = await prisma.milestone.findUnique({
@@ -268,6 +258,7 @@ export async function DELETE(request, { params }) {
     }
 
     // CHANGED — same reason as PATCH above.
+    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, milestone.projectId);
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to delete this milestone.');
@@ -280,4 +271,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})

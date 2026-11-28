@@ -17,18 +17,12 @@
 //
 // Returns: the updated project object with all case study fields.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id } = await params
     const body   = await request.json()
 
@@ -112,4 +106,4 @@ export async function PATCH(request, { params }) {
     console.error('[PATCH /api/projects/[id]/story]', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
-}
+}, { project: true })

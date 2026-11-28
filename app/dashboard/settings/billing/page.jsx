@@ -36,7 +36,7 @@ export default async function BillingSettingsPage() {
     }),
   ])
 
-  const { currencies, offers } = await getDisplayOffers(razorpay)
+  const { currencies, offers } = await getDisplayOffers(razorpay, { db: prisma })
 
   const plans = PLAN_KEYS.map((key) => {
     const config = getPlanConfig(key)
@@ -51,16 +51,20 @@ export default async function BillingSettingsPage() {
   const isOwner = membership.role === 'OWNER'
 
   return (
-    <div className="mx-auto w-full max-w-7xl pb-12 lg:px-4">
-      <BillingOverview planName={entitlements.displayName} projectUsage={entitlements.usage.projects} />
-
+    <div className="mx-auto w-full max-w-7xl pb-12 font-(family-name:--font-geist-sans) text-fp-text-primary">
       <BillingPlans
         plans={plans}
         currencies={currencies}
         currentPlan={entitlements.plan}
         isOwner={isOwner}
         hasManagedSubscription={Boolean(subscription?.razorpaySubscriptionId)}
+        checkoutBlocked={Boolean(subscription?.razorpaySubscriptionId && ['ACTIVE', 'PAST_DUE'].includes(subscription.status))}
         prefill={{ name: user?.name, email: user?.email }}
+      />
+
+      <BillingOverview
+        planName={entitlements.plan === 'FREE' ? 'No active plan' : entitlements.displayName}
+        projectUsage={entitlements.usage.projects}
       />
 
       {subscription?.razorpaySubscriptionId && (

@@ -11,34 +11,46 @@ const PLAN_DESCRIPTIONS = {
   ENTERPRISE: 'For larger organizations',
 }
 
-const FEATURE_ROWS = [
-  { key: 'maxProjects', label: 'Projects' },
-  { key: 'maxClients', label: 'Clients' },
-  { key: 'maxWorkspaceMembers', label: 'Workspace members' },
+const PLAN_LIMITS = [
+  { key: 'maxProjects', singular: 'project', plural: 'projects' },
+  { key: 'maxClients', singular: 'client', plural: 'clients' },
+  { key: 'maxWorkspaceMembers', singular: 'workspace member', plural: 'workspace members' },
+]
+
+const PLAN_FEATURES = [
   { key: 'githubIntegration', label: 'GitHub commit summaries' },
   { key: 'customBranding', label: 'Custom portal branding' },
 ]
 
-function FeatureValue({ value }) {
-  if (value === true) {
-    return (
-      <span className="inline-flex items-center gap-2">
-        <CheckIcon />
-        <span className="sr-only">Included</span>
-      </span>
-    )
-  }
-
-  if (value === false) {
-    return (
-      <span className="text-fp-text-secondary">
-        <span aria-hidden="true">—</span>
-        <span className="sr-only">Not included</span>
-      </span>
-    )
-  }
-
-  return <span className="tabular-nums">{formatLimit(value)}</span>
+function PlanFeatures({ limits }) {
+  return (
+    <ul className="mt-4 space-y-3 border-t border-fp-text-primary/3 pt-4 text-sm">
+      {PLAN_LIMITS.map(({ key, singular, plural }) => (
+        <li key={key} className="flex items-start gap-2">
+          <CheckIcon className="mt-0.5 text-fp-text-secondary" />
+          <span>
+            <span className="font-medium tabular-nums">{formatLimit(limits[key])}</span>{' '}
+            {limits[key] === 1 ? singular : plural}
+          </span>
+        </li>
+      ))}
+      {PLAN_FEATURES.map(({ key, label }) => (
+        <li key={key} className="flex items-start gap-2">
+          {limits[key] ? (
+            <>
+              <CheckIcon className="mt-0.5 text-fp-text-secondary" />
+              <span>{label}</span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true" className="w-4 shrink-0 text-center text-fp-text-secondary">−</span>
+              <span className="text-fp-text-secondary">{label}<span className="sr-only"> (not included)</span></span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function Price({ planKey, offer, billingCycle, currency }) {
@@ -46,7 +58,7 @@ function Price({ planKey, offer, billingCycle, currency }) {
   const yearly = billingCycle === 'YEARLY'
   const period = yearly ? 'Yearly' : 'Monthly'
   let price = 'Unavailable'
-  let billingNote = planKey === 'STARTER' ? 'Monthly billing in INR' : `${period} billing unavailable`
+  let billingNote = planKey === 'STARTER' ? 'Available in INR' : `${period} billing unavailable`
 
   if (isEnterprise) {
     price = 'Custom'
@@ -59,14 +71,14 @@ function Price({ planKey, offer, billingCycle, currency }) {
   }
 
   return (
-    <div className="mt-6 @2xl:min-h-20">
+    <div className="mt-6">
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-3xl font-semibold tracking-tight tabular-nums @6xl:text-4xl">
+        <span className="text-3xl font-semibold tracking-tight tabular-nums @5xl:text-4xl">
           {price}
         </span>
         {offer && <span className="text-sm text-fp-text-secondary">/ {yearly ? 'year' : 'month'}</span>}
       </p>
-      <p className="mt-2 text-sm text-fp-text-secondary">
+      <p className="mt-1 text-xs text-fp-text-secondary">
         {billingNote}
       </p>
     </div>
@@ -74,17 +86,24 @@ function Price({ planKey, offer, billingCycle, currency }) {
 }
 
 export default function PlanCard({
-  plan, currentPlan, billingCycle, currency, isOwner, prefill,
+  plan, currentPlan, billingCycle, currency, isOwner, prefill, checkoutBlocked,
 }) {
   const isCurrent = plan.key === currentPlan
   const isEnterprise = plan.key === 'ENTERPRISE'
   const offer = plan.offers?.[currency]?.[billingCycle]
   const titleId = `plan-title-${plan.key}`
-  const featured = plan.key === 'PRO' && isOwner && currentPlan === 'FREE' && offer?.available
+  const featured = plan.key === 'PRO' && isOwner && currentPlan === 'FREE' && !checkoutBlocked && offer?.available
 
   const title = (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <h3 id={titleId} className="text-xl font-semibold">{plan.displayName}</h3>
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h2 id={titleId} className="text-lg font-semibold tracking-tight">{plan.displayName}</h2>
+        {plan.key === 'PRO' && (
+          <span className="rounded-lg bg-fp-text-primary px-2 py-0.5 text-xs font-medium text-fp-base">
+            Value plan
+          </span>
+        )}
+      </div>
       {isCurrent && (
         <span className="inline-flex items-center gap-2 text-xs text-fp-text-secondary">
           <StatusDot tone="success" />
@@ -101,7 +120,7 @@ export default function PlanCard({
         Contact sales
       </a>
     )
-  } else if (isOwner && !isCurrent && currentPlan === 'FREE') {
+  } else if (isOwner && !isCurrent && currentPlan === 'FREE' && !checkoutBlocked) {
     action = offer?.available ? (
       <UpgradeButton
         plan={plan.key}
@@ -111,6 +130,10 @@ export default function PlanCard({
         prefill={prefill}
         variant={featured ? 'primary' : 'secondary'}
       />
+    ) : plan.key === 'STARTER' && offer ? (
+      <button type="button" disabled className={`${buttonStyles.secondary} w-full`}>
+        Upgrade to {plan.displayName}
+      </button>
     ) : billingCycle === 'YEARLY' && plan.offers?.[currency]?.MONTHLY?.available ? (
       <p className="flex min-h-11 items-center text-pretty text-sm text-fp-text-secondary">
         Choose monthly billing to upgrade
@@ -122,24 +145,25 @@ export default function PlanCard({
     <article
       aria-labelledby={titleId}
       aria-current={isCurrent ? 'true' : undefined}
-      className={`flex min-w-0 flex-col p-6 @6xl:p-8 ${featured ? 'bg-fp-raised' : 'bg-fp-surface'}`}
+      className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border ${
+        isCurrent || featured
+          ? 'border-fp-text-primary/10 bg-fp-raised'
+          : 'border-fp-text-primary/3 bg-fp-surface'
+      }`}
     >
-      {title}
-      <p className="mt-2 text-pretty text-sm text-fp-text-secondary @2xl:min-h-10">
-        {PLAN_DESCRIPTIONS[plan.key]}
-      </p>
-      <Price planKey={plan.key} offer={offer} currency={currency} billingCycle={billingCycle} />
-
-      <dl className="mt-6 divide-y divide-fp-text-primary/10 border-y border-fp-text-primary/10">
-        {FEATURE_ROWS.map(({ key, label }) => (
-          <div key={key} className="grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
-            <dt className="text-fp-text-secondary">{label}</dt>
-            <dd className="flex justify-end font-medium"><FeatureValue value={plan.limits[key]} /></dd>
-          </div>
-        ))}
-      </dl>
-
-      {action && <div className="mt-auto pt-6">{action}</div>}
+      <div className="flex-1 px-4 py-6 @6xl:px-6">
+        {title}
+        <p className="mt-1 text-pretty text-sm text-fp-text-secondary @xl:min-h-10">
+          {PLAN_DESCRIPTIONS[plan.key]}
+        </p>
+        <Price planKey={plan.key} offer={offer} currency={currency} billingCycle={billingCycle} />
+        <PlanFeatures limits={plan.limits} />
+      </div>
+      {action && (
+        <div className="border-t border-fp-text-primary/10 bg-fp-base/25 px-4 py-3 @6xl:px-6">
+          {action}
+        </div>
+      )}
     </article>
   )
 }

@@ -17,6 +17,7 @@
 //   means the editor has everything on first paint — no loading states.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
@@ -29,12 +30,14 @@ export default async function ProjectStoryPage({ params }) {
   const { id } = await params
   const session = await getServerSession(authOptions)
 
-  if (!session) redirect('/signin')
+  if (!session?.user?.id) redirect('/signin')
+  const { workspaceId } = await requirePaidDashboardWorkspace(session.user.id)
 
   const project = await prisma.project.findFirst({
     where: {
       id,
       userId: session.user.id,
+      workspaceId,
     },
     include: {
       // user — the preview shows "By {name}"

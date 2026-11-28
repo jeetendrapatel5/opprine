@@ -7,19 +7,13 @@
 // session check, hand over to the lib function, turn errors into responses.
 //
 // Response: { "lastSeenAt": "<ISO time>" }
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { handleApiError } from '@/lib/http-errors'
 import { markProjectActivitySeen } from '@/lib/project-activity-feed'
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: projectId } = await params
     // An empty or invalid body just means "now".
     const body = await request.json().catch(() => ({}))
@@ -29,4 +23,4 @@ export async function POST(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })

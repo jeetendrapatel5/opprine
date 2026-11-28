@@ -1,25 +1,16 @@
 // app/api/updates/route.js
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import { requireProjectMembership } from '@/lib/project'
 import { handleApiError } from '@/lib/http-errors'
 import { notifyProjectUpdatePosted } from '@/lib/notifications/triggers'
 import { recordActivity } from '@/lib/project-activity'
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
     // Step 1 — Check user is logged in
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      )
-    }
-
     // Step 2 — Read request body
     const body = await request.json()
     const { text, status, projectId } = body
@@ -51,6 +42,7 @@ export async function POST(request) {
     // update here is the same kind of internal work-logging as posting a
     // MilestoneUpdate note (see app/api/milestones/[id]/updates/route.js):
     // any staffed member can do it, Contributors included.
+    await requireProjectInWorkspace(projectId, activeWorkspace.workspaceId)
     await requireProjectMembership(session.user.id, projectId)
 
     // Step 5 — Create the update AND record its activity event in ONE
@@ -103,4 +95,4 @@ export async function POST(request) {
     // identical pattern.
     return handleApiError(error)
   }
-}
+})

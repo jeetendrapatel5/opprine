@@ -11,21 +11,15 @@
 // way for a frontend to know what keys exist without hardcoding them.
 // Small enough that it seemed better to include than to leave as a gap.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { listMilestoneTemplates } from "@/lib/milestoneTemplates";
 import { handleApiError } from "@/lib/http-errors";
 
-export async function GET() {
+export const GET = withActiveSubscription(async () => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     return NextResponse.json({ templates: listMilestoneTemplates() });
   } catch (error) {
     return handleApiError(error);
   }
-}
+})

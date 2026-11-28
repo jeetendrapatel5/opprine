@@ -9,10 +9,9 @@
 // full member list to any member, not just OWNER/ADMIN) — only
 // SENDING and REVOKING are role-gated, not viewing.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { requireWorkspaceMembership, requireRole } from '@/lib/workspace'
+import { requireRole } from '@/lib/workspace'
 import { assertWithinLimit } from '@/lib/billing/entitlements'
 import { LimitExceededError } from '@/lib/errors'
 import { createInvite, listInvites } from '@/lib/invites'
@@ -35,14 +34,9 @@ const INVITABLE_ROLES = ['ADMIN', 'MEMBER']
 // database at all.
 const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
     // Step 1 — must be logged in
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'You must be logged in' }, { status: 401 })
-    }
-
     // Step 2 — read + validate the request body.
     // Matches the pattern in signup/route.ts and projects/route.js:
     // basic shape/presence checks return a 400 directly, right here,
@@ -71,7 +65,7 @@ export async function POST(request) {
     }
 
     // Step 3 — which workspace, and are they allowed to invite into it?
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
     requireRole(membership.role, ['OWNER', 'ADMIN'])
 
     // Step 4 — fail-fast seat check. This is a UX nicety, NOT the
@@ -114,20 +108,15 @@ export async function POST(request) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})
 
-export async function GET() {
+export const GET = withActiveSubscription(async (_request, _context, { membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'You must be logged in' }, { status: 401 })
-    }
-
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
     const invites = await listInvites(membership.workspaceId)
 
     return NextResponse.json({ invites })
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

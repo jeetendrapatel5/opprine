@@ -1,5 +1,5 @@
 const BUTTON_BASE =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-sm font-medium ' +
+  'inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-sm font-medium ' +
   'transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ' +
   'active:scale-[0.98] motion-reduce:active:scale-100 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-accent ' +
@@ -66,23 +66,14 @@ export function BillingOverview({ planName, projectUsage }) {
   const showMeter = Number.isFinite(limit) && limit > 0
 
   return (
-    <header className="mb-6 grid gap-6 border-b border-fp-text-primary/10 pb-6 sm:mb-10 sm:pb-8 lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-end lg:gap-8">
-      <div>
-        <h1 className="text-balance text-4xl font-semibold tracking-tight text-fp-text-primary sm:text-5xl">
-          Plans &amp; billing
-        </h1>
-        <p className="mt-3 text-pretty text-base text-fp-text-secondary">
-          Manage your workspace plan and see what each tier includes.
-        </p>
-      </div>
-
-      <div className="w-full max-w-sm rounded-xl border border-fp-text-primary/10 bg-fp-surface p-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <span className="text-sm text-fp-text-secondary">Workspace plan</span>
-          <span className="text-base font-medium text-fp-text-primary">{planName}</span>
+    <section aria-labelledby="workspace-plan-title" className="mt-8 rounded-2xl border border-fp-text-primary/10 bg-fp-surface px-4 py-4 sm:px-6">
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-center sm:gap-8">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id="workspace-plan-title" className="text-sm font-medium text-fp-text-secondary">Workspace plan</h2>
+          <p className="text-sm font-semibold text-fp-text-primary">{planName}</p>
         </div>
         {showMeter && (
-          <div className="mt-3">
+          <div>
             <div className="flex flex-wrap justify-between gap-2 text-sm text-fp-text-secondary">
               <span>Projects used</span>
               <span className="tabular-nums text-fp-text-primary">{used} of {limit}</span>
@@ -104,6 +95,6 @@ export function BillingOverview({ planName, projectUsage }) {
           </div>
         )}
       </div>
-    </header>
+    </section>
   )
 }

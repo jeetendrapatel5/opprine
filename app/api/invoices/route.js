@@ -1,8 +1,7 @@
 // app/api/invoices/route.js
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import Stripe from 'stripe'
 import { requireProjectMembership } from '@/lib/project'
@@ -14,16 +13,11 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
   apiVersion: '2024-04-10',
 })
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   let invoice = null
 
   try {
     // Step 1: Auth
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     // Step 2: Parse and validate body
     const body = await request.json()
     const { projectId, amount, currency = 'USD', dueDate, note, milestoneId } = body
@@ -54,6 +48,7 @@ export async function POST(request) {
     // and isn't an implicit Owner/Admin. can(role, 'createInvoices')
     // is then the actual matrix decision: true for Owner/Admin, false
     // for PM (view only) and Contributor (no access at all).
+    await requireProjectInWorkspace(projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, projectId)
     if (!can(membership.role, 'createInvoices')) {
       throw new ForbiddenError('You do not have permission to create invoices on this project.')
@@ -228,4 +223,4 @@ export async function POST(request) {
     console.error('[POST /api/invoices]', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
-}
+})

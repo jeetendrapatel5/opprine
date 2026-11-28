@@ -3,7 +3,7 @@ import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import prisma from '@/lib/prisma'
-import { requireWorkspaceMembership } from '@/lib/workspace'
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { hasImplicitProjectAccess } from '@/lib/project'
 import { can } from '@/lib/project-permissions'
 import { getOpenRequestSummaries } from '@/lib/client-request-ledger'
@@ -98,7 +98,7 @@ export default async function DashboardPage() {
   if (!session?.user?.id) redirect('/signin')
 
   const userId = session.user.id
-  const membership = await requireWorkspaceMembership(userId)
+  const membership = await requirePaidDashboardWorkspace(userId)
   const { workspaceId } = membership
   const seesAll = hasImplicitProjectAccess(membership.role)
 

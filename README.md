@@ -90,9 +90,13 @@ Open [http://localhost:3000](http://localhost:3000) to view it locally.
 | `GITHUB_WEBHOOK_SECRET` | Verifies incoming GitHub webhook signatures (HMAC-SHA256) |
 | `GEMINI_API_KEY` | Commit summarization |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Subscription billing |
+| `RAZORPAY_PLAN_STARTER_MONTHLY` | Razorpay plan ID for Pro monthly (₹499) |
+| `RAZORPAY_PLAN_STARTER_YEARLY` | Razorpay plan ID for Pro yearly (₹4,990) |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Invoicing |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | File delivery |
 | `RESEND_API_KEY` | Transactional email |
+
+Use plan IDs from the same Razorpay mode as the API keys. Opprine checks the amount, currency, and billing interval against `lib/billing/plans.js` before opening checkout.
 
 ---
 

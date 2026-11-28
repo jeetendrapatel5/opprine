@@ -7,9 +7,8 @@
 //        the caller can manage staffing (canManage), so the UI never has
 //        to work out permissions on its own.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { requireProjectMembership, addProjectMember, listProjectMembers } from '@/lib/project'
 import { can } from '@/lib/project-permissions'
 import { ForbiddenError } from '@/lib/errors'
@@ -18,13 +17,8 @@ import { handleApiError } from '@/lib/http-errors'
 // valid ProjectRole values, blocks typo'd/garbage strings reaching prisma
 const STAFFABLE_ROLES = ['PROJECT_MANAGER', 'CONTRIBUTOR', 'VIEWER']
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'You must be logged in' }, { status: 401 })
-    }
-
     const { id: projectId } = await params
 
     // shape checks -> 400. anything db-dependent is handled in addProjectMember
@@ -61,15 +55,10 @@ export async function POST(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })
 
-export async function GET(request, { params }) {
+export const GET = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'You must be logged in' }, { status: 401 })
-    }
-
     const { id: projectId } = await params
 
     // 404 outsider, 403 unassigned member, else we get their role
@@ -97,4 +86,4 @@ export async function GET(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })

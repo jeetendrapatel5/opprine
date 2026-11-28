@@ -5,7 +5,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import prisma from '@/lib/prisma'
-import { requireWorkspaceMembership } from '@/lib/workspace'
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { can } from '@/lib/project-permissions'
 import Link from 'next/link'
 import {
@@ -77,9 +77,9 @@ export default async function ProjectsPage({ searchParams }) {
   const sp = await searchParams
 
   const session = await getServerSession(authOptions)
-  if (!session) redirect('/signin')
+  if (!session?.user?.id) redirect('/signin')
 
-  const membership = await requireWorkspaceMembership(session.user.id)
+  const membership = await requirePaidDashboardWorkspace(session.user.id)
 
   // NEW — this is the actual fix. requireWorkspaceMembership only
   // tells us "is this person in the workspace at all" — it says

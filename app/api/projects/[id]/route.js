@@ -1,21 +1,14 @@
 // app/api/projects/[id]/route.js  (DELETE)
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
-import { requireWorkspaceMembership } from '@/lib/workspace'
 import { can } from '@/lib/project-permissions'
 import { NotFoundError, ForbiddenError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id } = await params
 
     // Authorize by workspace membership + the permission matrix, not
@@ -31,7 +24,7 @@ export async function DELETE(request, { params }) {
     // can() maps OWNER/ADMIN to the OWNER_OR_ADMIN tier and MEMBER
     // falls through to "no access" — same effective behavior as
     // before, just centralized instead of hardcoded here.
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
     if (!can(membership.role, 'deleteProject')) {
       throw new ForbiddenError('You do not have permission to delete this project.')
     }
@@ -57,4 +50,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })

@@ -58,7 +58,7 @@ export default function Nav() {
         <div className={styles.desktopLinks}><SectionLinks active={active} /></div>
         <div className={styles.desktopLinks}>
           <Link href="/signin">Sign in</Link>
-          <StartLink compact>Get started free</StartLink>
+          <StartLink compact>Get started</StartLink>
         </div>
         <button ref={toggle} type="button" className={styles.menuToggle} aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} aria-controls="opprine-menu" onClick={() => setOpen(!open)}>
           <span aria-hidden="true" /><span aria-hidden="true" />
@@ -66,7 +66,7 @@ export default function Nav() {
         <div className={styles.mobileMenu} id="opprine-menu" hidden={!open}>
           <SectionLinks active={active} onActivate={followSection} />
           <Link href="/signin" onClick={() => setOpen(false)}>Sign in</Link>
-          <StartLink>Get started free</StartLink>
+          <StartLink>Get started</StartLink>
         </div>
       </nav>
     </header>

@@ -16,6 +16,7 @@ import { razorpay } from '@/lib/billing/razorpay'
 import { getPlanConfig, getPricing, isSelfServeAvailable, BASE_CURRENCY, SELF_SERVE_PLANS } from '@/lib/billing/plans'
 import { assertRazorpayPlanMatches } from '@/lib/billing/plan-verification'
 import { createCheckout } from '@/lib/billing/checkout'
+import { supportsStarterCheckout } from '@/lib/billing/checkout-schema'
 import { requireWorkspaceMembership, requireRole } from '@/lib/workspace'
 import { handleApiError } from '@/lib/http-errors'
 import { checkRateLimit } from '@/lib/rate-limit'
@@ -80,6 +81,10 @@ export async function POST(request) {
 
     const membership = await requireWorkspaceMembership(session.user.id)
     requireRole(membership.role, ['OWNER'])
+
+    if (plan === 'STARTER' && !await supportsStarterCheckout(prisma)) {
+      return Response.json({ error: 'Pro checkout is temporarily unavailable.' }, { status: 503 })
+    }
 
     const pricing = getPricing(plan, billingCycle, currency)
     if (!pricing || !pricing.razorpayPlanId) {

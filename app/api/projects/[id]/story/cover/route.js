@@ -15,19 +15,13 @@
 //   4. StoryEditor stores the URL in local state
 //   5. When the freelancer saves the form, the URL is sent as a string in JSON
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse }     from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma               from '@/lib/prisma'
 import cloudinary           from '@/lib/cloudinary'
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id } = await params
 
     // Ownership check — confirm this project belongs to the session user
@@ -75,4 +69,4 @@ export async function POST(request, { params }) {
     console.error('[POST /api/projects/[id]/story/cover]', error)
     return NextResponse.json({ error: 'Upload failed.' }, { status: 500 })
   }
-}
+}, { project: true })

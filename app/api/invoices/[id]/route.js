@@ -1,8 +1,7 @@
 // app/api/invoices/[id]/route.js
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import Stripe from 'stripe'
 import { requireProjectMembership } from '@/lib/project'
@@ -14,13 +13,8 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
   apiVersion: '2024-04-10',
 })
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id } = await params
     const body = await request.json()
     const ALLOWED_STATUSES = ['UNPAID', 'PAID', 'CANCELLED']
@@ -53,6 +47,7 @@ export async function PATCH(request, { params }) {
     // so a PM hitting this route now gets a clear 403 instead of
     // either silently succeeding (the old bug, if they happened to be
     // the creator) or silently failing for the wrong reason.
+    await requireProjectInWorkspace(invoice.projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, invoice.projectId)
     if (!can(membership.role, 'editInvoices')) {
       throw new ForbiddenError('You do not have permission to update invoices on this project.')
@@ -86,4 +81,4 @@ export async function PATCH(request, { params }) {
     console.error('[PATCH /api/invoices/[id]]', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
-}
+})

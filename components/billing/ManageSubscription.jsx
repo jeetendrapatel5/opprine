@@ -112,7 +112,7 @@ export default function ManageSubscription({ subscription, isOwner }) {
         <p className="mt-6 flex gap-2 text-sm leading-5 text-fp-text-secondary">
           <StatusDot tone="warning" className="mt-1.5" />
           <span>
-            Your last payment failed. You&apos;re currently limited to Free plan usage until this is resolved.
+            Your last payment failed. Workspace access is paused until payment is confirmed.
           </span>
         </p>
       )}

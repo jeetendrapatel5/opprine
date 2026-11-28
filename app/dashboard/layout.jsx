@@ -10,11 +10,12 @@ import DashboardSidebar from '@/components/DashboardSidebar'
 import NotificationBell from '@/components/notifications/NotificationBell'
 import QueryProvider from '@/components/QueryProvider'
 import { getWorkspaceForUser } from '@/lib/workspace'
+import { getWorkspaceBilling } from '@/lib/billing/workspace-access'
 
 export default async function DashboardLayout({ children }) {
 
   const session = await getServerSession(authOptions)
-  if (!session) redirect('/signin')
+  if (!session?.user?.id) redirect('/signin')
 
   // Which workspace is active for this user RIGHT NOW (read from the DB, and
   // validated against a real WorkspaceMember row inside getWorkspaceForUser).
@@ -24,6 +25,7 @@ export default async function DashboardLayout({ children }) {
   // so we do not throw here; 'none' is just a placeholder scope.
   const membership = await getWorkspaceForUser(session.user.id)
   const workspaceId = membership?.workspaceId ?? 'none'
+  const billing = membership ? await getWorkspaceBilling(membership.workspaceId) : null
 
   return (
     <SidebarProvider
@@ -60,7 +62,7 @@ export default async function DashboardLayout({ children }) {
               (e.g. breadcrumbs) — if you add something there later, it
               goes between this div and SidebarTrigger, not inside it. */}
           <div className="ml-auto flex items-center">
-            <NotificationBell />
+            {billing?.active && <NotificationBell key={workspaceId} />}
           </div>
 
         </header>

@@ -1,19 +1,13 @@
 // app/api/files/route.js
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import cloudinary from '@/lib/cloudinary'
 import prisma from '@/lib/prisma'
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
     // Step 1 — Auth check
-    const session = await getServerSession(authOptions)
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     // Step 2 — Read the form data
     // Files are sent as FormData, not JSON
     // So we use request.formData() not request.json()
@@ -32,6 +26,7 @@ export async function POST(request) {
     const project = await prisma.project.findUnique({
       where: {
         id: projectId,
+        workspaceId: activeWorkspace.workspaceId,
         userId: session.user.id
       }
     })
@@ -81,4 +76,4 @@ export async function POST(request) {
       { status: 500 }
     )
   }
-}
+})

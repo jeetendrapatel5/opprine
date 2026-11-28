@@ -8,6 +8,10 @@ import type { NotificationData } from './types'
 
 const POLL_INTERVAL_MS = 60_000
 
+function accessEnded(response: Response) {
+  return response.status === 401 || response.status === 402
+}
+
 type NotificationsResponse = {
   notifications: NotificationData[]
   unreadCount: number
@@ -21,8 +25,9 @@ export default function NotificationBell() {
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   // The initial render already knows it is waiting for the first response.
   // Polling does not switch the dropdown back into its loading state.
-  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('loading')
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error' | 'unavailable'>('loading')
   const [loadingMore, setLoadingMore] = useState(false)
+  const unavailable = status === 'unavailable'
 
   const latestControllerRef = useRef<AbortController | null>(null)
   const moreControllerRef = useRef<AbortController | null>(null)
@@ -40,6 +45,11 @@ export default function NotificationBell() {
         `/api/notifications?limit=20&cursor=${encodeURIComponent(nextCursor)}`,
         { signal: controller.signal, cache: 'no-store' }
       )
+      if (controller.signal.aborted) return
+      if (accessEnded(response)) {
+        setStatus('unavailable')
+        return
+      }
       if (!response.ok) throw new Error(`Request failed: ${response.status}`)
 
       const data: NotificationsResponse = await response.json()
@@ -64,6 +74,8 @@ export default function NotificationBell() {
   }, [nextCursor, loadingMore])
 
   useEffect(() => {
+    if (unavailable) return
+
     // Defined inside the effect: it only sets state after the awaited
     // response, so nothing here updates state synchronously during the effect.
     const fetchLatest = async () => {
@@ -77,6 +89,11 @@ export default function NotificationBell() {
           signal: controller.signal,
           cache: 'no-store',
         })
+        if (controller.signal.aborted) return
+        if (accessEnded(response)) {
+          setStatus('unavailable')
+          return
+        }
         if (!response.ok) throw new Error(`Request failed: ${response.status}`)
 
         const data: NotificationsResponse = await response.json()
@@ -107,7 +124,7 @@ export default function NotificationBell() {
       latestControllerRef.current?.abort()
       moreControllerRef.current?.abort()
     }
-  }, [])
+  }, [unavailable])
 
   const markAsRead = useCallback((id: string) => {
     const notification = notifications.find((item) => item.id === id)
@@ -158,6 +175,8 @@ export default function NotificationBell() {
       )
     ).catch((err) => console.error('Failed to auto-mark notifications as read', err))
   }
+
+  if (status === 'unavailable') return null
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>

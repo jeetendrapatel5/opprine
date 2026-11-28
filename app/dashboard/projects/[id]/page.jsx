@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import { getProjectAccess } from '@/lib/project'
-import { requireWorkspaceMembership } from '@/lib/workspace'
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { can } from '@/lib/project-permissions'
 import { getProjectBlockedLedger } from '@/lib/client-request-ledger'
 import { getEntitlements } from '@/lib/billing/entitlements'
@@ -114,21 +114,11 @@ export default async function ProjectPage({ params }) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.id) redirect('/signin')
 
+  const activeWorkspace = await requirePaidDashboardWorkspace(session.user.id, id)
+
   // missing / outsider -> 404, unassigned workspace member -> restricted screen
   const access = await getProjectAccess(session.user.id, id)
   if (access.status === 'missing') notFound()
-
-  // active-workspace guard: runs after authz, grants nothing.
-  // stops another workspace's project rendering after a switch
-  // (direct link, refresh, 2nd tab). light query: no client/invoice data loaded.
-  const activeWorkspace = await requireWorkspaceMembership(session.user.id)
-  const projectWorkspace = await prisma.project.findUnique({
-    where: { id },
-    select: { workspaceId: true },
-  })
-  if (projectWorkspace?.workspaceId !== activeWorkspace.workspaceId) {
-    redirect('/dashboard')
-  }
 
   // in workspace but not assigned: nothing else is loaded
   if (access.status === 'restricted') return <ProjectAccessRestricted />

@@ -4,14 +4,14 @@ import { redirect }          from 'next/navigation'
 import prisma                from '@/lib/prisma'
 import StatsCard             from '@/components/StatsCard'
 import ClientsView           from '@/components/ClientsView'
-import { requireWorkspaceMembership } from '@/lib/workspace'
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 
 export default async function ClientsPage() {
 
   const session = await getServerSession(authOptions)
-  if (!session) redirect('/signin')
+  if (!session?.user?.id) redirect('/signin')
 
-  const membership = await requireWorkspaceMembership(session.user.id)
+  const membership = await requirePaidDashboardWorkspace(session.user.id)
 
   const clients = await prisma.client.findMany({
     where: {
