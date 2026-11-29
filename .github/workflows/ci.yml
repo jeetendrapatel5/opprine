@@ -95,9 +95,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # Uncomment when you add your first tests (for example with Vitest):
-      # - name: Test
-      #   run: npm test
+      - name: Test
+        run: npm test
 
       - name: Build
         run: npm run build

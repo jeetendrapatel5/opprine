@@ -37,6 +37,7 @@ const DEFAULT_PERMISSIONS = {
 
 export default function MilestoneManager({
   projectId,
+  onHold = false,
   initialMilestones,
   freelancerName,
   clientName,
@@ -164,6 +165,7 @@ export default function MilestoneManager({
   // Cycles the milestone to the next status per nextStatusMap above.
   // Optimistically updates local state from the API response.
   const handleStatusChange = async (milestoneId, currentStatus) => {
+    if (onHold) return
     if (!canManage) return
     const nextStatus = nextStatusMap[currentStatus]
     setUpdatingId(milestoneId)
@@ -338,6 +340,7 @@ export default function MilestoneManager({
           <div className="space-y-2 mb-4">
             {milestones.map((milestone) => (
               <MilestoneRow
+                onHold={onHold}
                 key={milestone.id}
                 milestone={milestone}
                 onStatusChange={handleStatusChange}

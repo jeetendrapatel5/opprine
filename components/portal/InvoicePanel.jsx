@@ -22,9 +22,9 @@ function isOverdue(date) {
   return new Date(date) < new Date()
 }
 
-function InvoiceRow({ invoice }) {
+function InvoiceRow({ invoice, onHold }) {
   const isPaid = invoice.status === 'PAID'
-  const overdue = !isPaid && isOverdue(invoice.dueDate)
+  const overdue = !onHold && !isPaid && isOverdue(invoice.dueDate)
 
   return (
     <li className="rounded-2xl border border-fp-portal-border bg-fp-portal-surface p-5 shadow-fp-card">
@@ -68,7 +68,7 @@ function InvoiceRow({ invoice }) {
       )}
 
       {/* Plain link to Stripe's hosted payment page. */}
-      {!isPaid && invoice.stripePaymentLinkUrl && (
+      {!onHold && !isPaid && invoice.stripePaymentLinkUrl && (
         <Button
           variant="primary"
           icon={ExternalLink}
@@ -91,7 +91,7 @@ function InvoiceRow({ invoice }) {
   )
 }
 
-export default function InvoicePanel({ invoices = [] }) {
+export default function InvoicePanel({ invoices = [], onHold = false }) {
   const router = useRouter()
 
   const hasUnpaid = invoices.some((inv) => inv.status === 'UNPAID')
@@ -122,7 +122,7 @@ export default function InvoicePanel({ invoices = [] }) {
   const { overdueCount, outstandingText, paidText } = summarizeInvoices(visible)
 
   const tiles = [
-    { label: 'Outstanding', value: outstandingText, hint: overdueCount ? `${overdueCount} overdue` : 'Nothing overdue', warn: overdueCount > 0 },
+    { label: 'Outstanding', value: outstandingText, hint: onHold ? null : overdueCount ? `${overdueCount} overdue` : 'Nothing overdue', warn: !onHold && overdueCount > 0 },
     { label: 'Paid', value: paidText, hint: 'Payments received' },
   ]
 
@@ -133,19 +133,19 @@ export default function InvoicePanel({ invoices = [] }) {
           <div key={t.label} className="rounded-2xl border border-fp-portal-border bg-fp-portal-surface p-5 shadow-fp-card">
             <dt className="text-xs font-semibold uppercase tracking-widest text-fp-portal-text-muted">{t.label}</dt>
             <dd className="mt-2 font-display text-3xl font-medium tabular-nums text-fp-portal-text-primary">{t.value}</dd>
-            <p className={`mt-1 text-xs ${t.warn ? 'font-medium text-fp-portal-danger' : 'text-fp-portal-text-secondary'}`}>
+            {t.hint && <p className={`mt-1 text-xs ${t.warn ? 'font-medium text-fp-portal-danger' : 'text-fp-portal-text-secondary'}`}>
               {t.hint}
-            </p>
+            </p>}
           </div>
         ))}
       </dl>
 
       <ul className="grid gap-4 md:grid-cols-2">
         {visible.map((invoice) => (
-          <InvoiceRow key={invoice.id} invoice={invoice} />
+          <InvoiceRow key={invoice.id} invoice={invoice} onHold={onHold} />
         ))}
       </ul>
-      <p className="text-center text-xs text-fp-portal-text-muted">Secure payments via Stripe</p>
+      {!onHold && <p className="text-center text-xs text-fp-portal-text-muted">Secure payments via Stripe</p>}
     </section>
   )
 }

@@ -9,6 +9,8 @@ import prisma from '@/lib/prisma'
 import { getProjectProgress } from '@/lib/projectProgress'
 import { listProjectMembersForPortal } from '@/lib/project'
 import { listPortalRequests, markRequestsViewed } from '@/lib/client-requests'
+import { HOLD_REASON_MAX } from '@/lib/project-hold'
+import { getPortalHoldRequestStatus } from '@/lib/project-hold-requests'
 import PortalView from '@/components/portal/PortalView'
 
 export default async function PortalPage({ params }) {
@@ -16,9 +18,16 @@ export default async function PortalPage({ params }) {
 
   const client = await prisma.client.findUnique({
     where: { magicToken: token },
-    include: {
+    select: {
+      name: true,
       project: {
-        include: {
+        select: {
+          id: true,
+          workspaceId: true,
+          name: true,
+          status: true,
+          clientRating: true,
+          testimonial: true,
           // Only name and email are shown to the client.
           user: {
             select: {
@@ -30,14 +39,20 @@ export default async function PortalPage({ params }) {
           files: { orderBy: { createdAt: 'desc' } },
           milestones: {
             orderBy: { order: 'asc' },
-            include: {
-              milestoneUpdates: { orderBy: { createdAt: 'asc' } },
-              messages: { orderBy: { createdAt: 'asc' } },
-            },
+            omit: { createdByUserId: true },
           },
           invoices: {
             orderBy: { createdAt: 'desc' },
-            include: {
+            select: {
+              id: true,
+              number: true,
+              amount: true,
+              currency: true,
+              status: true,
+              dueDate: true,
+              note: true,
+              paidAt: true,
+              stripePaymentLinkUrl: true,
               milestone: { select: { title: true } },
             },
           },
@@ -47,27 +62,31 @@ export default async function PortalPage({ params }) {
   })
 
   if (!client) notFound()
+  const { project } = client
+  const onHold = project.status === 'ON_HOLD'
 
   // Fire-and-forget: record when the client opened the portal. The catch keeps
   // a failure from becoming an unhandled rejection.
-  prisma.client
+  if (!onHold) prisma.client
     .update({
       where: { magicToken: token },
       data: { lastViewedAt: new Date() },
     })
     .catch(() => {})
 
-  const { project } = client
-
   // Everyone staffed on this project, shaped for client eyes (no email, no
   // workspace role). Scoped to the project resolved from the valid token, so
   // it can never surface another project's people.
-  const teamMembers = await listProjectMembersForPortal(project.id)
+  const [teamMembers, holdRequestStatus] = await Promise.all([
+    listProjectMembersForPortal(project.id),
+    getPortalHoldRequestStatus({ token, projectId: project.id, workspaceId: project.workspaceId }).catch((error) => {
+      console.error('[portal] Could not load the project hold request:', error.code ?? error.name)
+      return undefined
+    }),
+  ])
 
-  // `include` returns every scalar on Milestone, so strip createdByUserId once
-  // here: otherwise it would travel to the browser inside the milestone props.
-  // (Relations such as tasks are never loaded because they are not in `include`.)
-  const milestones = project.milestones.map(({ createdByUserId, ...milestone }) => milestone)
+  // Staff work notes and attachments are separate from the shared delivery.
+  const { milestones } = project
 
   const progress = getProjectProgress(milestones)
 
@@ -83,7 +102,7 @@ export default async function PortalPage({ params }) {
   try {
     const [data] = await Promise.all([
       listPortalRequests(token),
-      markRequestsViewed(token).catch((err) => console.error('[portal] markRequestsViewed failed:', err)),
+      onHold ? null : markRequestsViewed(token).catch((err) => console.error('[portal] markRequestsViewed failed:', err)),
     ])
     requestData = data
   } catch (err) {
@@ -104,6 +123,8 @@ export default async function PortalPage({ params }) {
       teamMembers={teamMembers}
       requestData={requestData}
       actionItems={actionItems}
+      holdRequestStatus={holdRequestStatus}
+      holdReasonMax={HOLD_REASON_MAX}
     />
   )
 }

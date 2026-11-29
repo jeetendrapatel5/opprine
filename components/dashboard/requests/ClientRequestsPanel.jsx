@@ -82,14 +82,14 @@ function GroupHeading({ title, count }) {
 
 const listClass = 'divide-y divide-fp-border overflow-hidden rounded-xl border border-fp-border'
 
-function RequestGroup({ title, requests, projectId, canManage }) {
+function RequestGroup({ title, requests, projectId, canManage, onHold }) {
   if (requests.length === 0) return null
   return (
     <section>
       <GroupHeading title={title} count={requests.length} />
       <ul className={listClass}>
         {requests.map((request) => (
-          <RequestRow key={request.id} request={request} projectId={projectId} canManage={canManage} />
+          <RequestRow key={request.id} request={request} projectId={projectId} canManage={canManage} onHold={onHold} />
         ))}
       </ul>
     </section>
@@ -141,7 +141,7 @@ function Notice({ tone, children, onDismiss }) {
   )
 }
 
-export default function ClientRequestsPanel({ projectId, milestones = [], hasClient = true, permissions = {} }) {
+export default function ClientRequestsPanel({ projectId, milestones = [], hasClient = true, permissions = {}, onHold = false }) {
   const canView = Boolean(permissions.canViewClientRequests)
   const canManage = Boolean(permissions.canManageClientRequests)
   const canCompose = canManage && hasClient
@@ -261,8 +261,8 @@ export default function ClientRequestsPanel({ projectId, milestones = [], hasCli
             {requests.length > 0 && (
               <>
                 <BlockedSummary blocked={blocked} />
-                <RequestGroup title="Needs your review" requests={review} projectId={projectId} canManage={canManage} />
-                <RequestGroup title="Waiting on client" requests={waiting} projectId={projectId} canManage={canManage} />
+                <RequestGroup title="Needs your review" requests={review} projectId={projectId} canManage={canManage} onHold={onHold} />
+                <RequestGroup title={onHold ? 'Open requests' : 'Waiting on client'} requests={waiting} projectId={projectId} canManage={canManage} onHold={onHold} />
                 <ClosedGroup requests={closed} projectId={projectId} canManage={canManage} />
               </>
             )}

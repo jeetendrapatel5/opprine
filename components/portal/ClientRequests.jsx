@@ -66,7 +66,7 @@ const fileInputClass =
   'file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-fp-portal-text-primary hover:file:bg-fp-portal-raised'
 
 // ── One open request, with its answer form ──────────────────────────────────
-function RequestCard({ request, token }) {
+function RequestCard({ request, token, onHold }) {
   const router = useRouter()
   const fieldId = useId()
 
@@ -79,7 +79,7 @@ function RequestCard({ request, token }) {
 
   const isApproval = request.type === 'APPROVAL'
   const isFile = request.type === 'FILE'
-  const overdue = request.dueDate ? isOverdue(request.dueDate) : false
+  const overdue = !onHold && request.dueDate && isOverdue(request.dueDate)
 
   async function send(payload) {
     setSubmitting(true)
@@ -147,7 +147,7 @@ function RequestCard({ request, token }) {
         </div>
       )}
 
-      {done ? (
+      {!onHold && (done ? (
         <p role="status" className="mt-4 flex items-center gap-2 border-t border-fp-portal-border pt-4 text-sm font-semibold text-fp-portal-success">
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           Sent. Thank you!
@@ -237,9 +237,9 @@ function RequestCard({ request, token }) {
             </div>
           )}
         </div>
-      )}
+      ))}
 
-      {error && (
+      {!onHold && error && (
         <p role="alert" className="mt-3 text-sm text-fp-portal-danger">
           {error}
         </p>
@@ -276,7 +276,7 @@ function AnsweredRow({ request }) {
   )
 }
 
-export default function ClientRequests({ requests, blocked, token }) {
+export default function ClientRequests({ requests, blocked, token, onHold = false }) {
   const open = requests.filter((r) => r.status === 'OPEN')
   const answered = requests.filter((r) => r.status !== 'OPEN')
 
@@ -293,10 +293,10 @@ export default function ClientRequests({ requests, blocked, token }) {
       <CardHeader
         icon={ClipboardList}
         titleId="requests-title"
-        title={open.length > 0 ? 'Needs your input' : 'Requests'}
-        badge={open.length > 0 ? <Badge tone="accent">{open.length}</Badge> : null}
+        title={!onHold && open.length > 0 ? 'Needs your input' : 'Requests'}
+        badge={open.length > 0 ? <Badge tone={onHold ? 'neutral' : 'accent'}>{open.length}</Badge> : null}
         aside={
-          waitingDays >= 1 && (
+          !onHold && waitingDays >= 1 && (
             <span className="flex shrink-0 items-center gap-1.5 pt-1 text-xs text-fp-portal-text-muted">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               Waiting {plural(waitingDays, 'day')}
@@ -309,7 +309,7 @@ export default function ClientRequests({ requests, blocked, token }) {
         {open.length > 0 ? (
           <ul className="space-y-4">
             {open.map((request) => (
-              <RequestCard key={request.id} request={request} token={token} />
+              <RequestCard key={request.id} request={request} token={token} onHold={onHold} />
             ))}
           </ul>
         ) : (

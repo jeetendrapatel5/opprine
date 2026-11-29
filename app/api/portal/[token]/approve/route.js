@@ -5,6 +5,9 @@ import prisma from '@/lib/prisma'
 import { sendEmail } from '@/lib/email'
 import { milestoneApprovedEmail } from '@/lib/emailTemplates'
 import { recordActivity } from '@/lib/project-activity'
+import { lockProjectForWork } from '@/lib/project-hold'
+import { ConflictError, NotFoundError } from '@/lib/errors'
+import { handleApiError } from '@/lib/http-errors'
 
 export async function PATCH(request, { params }) {
   try {
@@ -51,6 +54,9 @@ export async function PATCH(request, { params }) {
     if (!client) {
       return NextResponse.json({ error: 'Invalid access token' }, { status: 401 })
     }
+    const { projectId, project: { workspaceId } } = client
+    const projectScope = { projectId, workspaceId }
+    const itemScope = { id: itemId, projectId, project: { workspaceId } }
 
     // ── MILESTONE ─────────────────────────────────────────────────────────────
     if (type === 'milestone') {
@@ -97,8 +103,9 @@ export async function PATCH(request, { params }) {
       let updated
       try {
         updated = await prisma.$transaction(async (tx) => {
+          await lockProjectForWork(tx, projectScope)
           const row = await tx.milestone.update({
-            where: { id: itemId, projectId: client.projectId, status: 'IN_REVIEW' },
+            where: { ...itemScope, status: 'IN_REVIEW' },
             data:  milestoneData,
           })
 
@@ -201,9 +208,9 @@ export async function PATCH(request, { params }) {
         ? { status: 'DONE',        approvedAt: new Date() }
         : { status: 'IN_PROGRESS', approvedAt: null       }
 
-      const updated = await prisma.update.update({
-        where: { id: itemId, projectId: client.projectId },
-        data:  updateData,
+      const updated = await prisma.$transaction(async (tx) => {
+        await lockProjectForWork(tx, projectScope)
+        return tx.update.update({ where: itemScope, data: updateData })
       })
 
       return NextResponse.json(updated)
@@ -212,6 +219,7 @@ export async function PATCH(request, { params }) {
     return NextResponse.json({ error: 'Invalid item type' }, { status: 400 })
 
   } catch (error) {
+    if (error instanceof ConflictError || error instanceof NotFoundError) return handleApiError(error)
     console.error('[Approve route]', error)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }

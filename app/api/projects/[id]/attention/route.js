@@ -29,10 +29,10 @@ import { NextResponse } from 'next/server'
 import { handleApiError } from '@/lib/http-errors'
 import { getProjectAttention } from '@/lib/project-attention'
 
-export const GET = withActiveSubscription(async (_request, { params }, { session }) => {
+export const GET = withActiveSubscription(async (_request, { params }, { session, membership: { workspaceId } }) => {
   try {
     const { id: projectId } = await params
-    const data = await getProjectAttention({ userId: session.user.id, projectId })
+    const data = await getProjectAttention({ userId: session.user.id, projectId, workspaceId })
     return NextResponse.json(data)
   } catch (error) {
     return handleApiError(error)

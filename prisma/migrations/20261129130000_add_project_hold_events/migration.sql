@@ -1,0 +1,7 @@
+-- AlterEnum
+ALTER TYPE "NotificationType" ADD VALUE 'PROJECT_HELD';
+ALTER TYPE "NotificationType" ADD VALUE 'PROJECT_RESUMED';
+
+-- AlterEnum
+ALTER TYPE "ProjectActivityType" ADD VALUE 'PROJECT_HELD';
+ALTER TYPE "ProjectActivityType" ADD VALUE 'PROJECT_RESUMED';

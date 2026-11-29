@@ -12,6 +12,7 @@ import { ForbiddenError, ConflictError } from "@/lib/errors";
 import { handleApiError } from "@/lib/http-errors";
 import { notifyMilestoneAwaitingApproval } from "@/lib/notifications/triggers";
 import { recordActivity } from "@/lib/project-activity";
+import { lockProjectForWork } from "@/lib/project-hold";
 
 // Staff status changes that are worth a timeline entry. Other moves
 // (e.g. PENDING <-> IN_PROGRESS) are not recorded yet.
@@ -97,10 +98,9 @@ export const PATCH = withActiveSubscription(async (request, { params }, { sessio
       }
     }
 
-    // Fetch first, authorize second — a milestone-scoped role check
-    // needs the milestone's projectId before it can run.
+    const { workspaceId } = activeWorkspace;
     const milestone = await prisma.milestone.findUnique({
-      where: { id },
+      where: { id, project: { workspaceId } },
       include: {
         project: {
           include: {
@@ -139,8 +139,8 @@ export const PATCH = withActiveSubscription(async (request, { params }, { sessio
     // client data would leak straight into a Contributor's response —
     // worth a comment at the return site so nobody "simplifies" this
     // later without noticing.
-    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
-    const membership = await requireProjectMembership(session.user.id, milestone.projectId);
+    const { projectId } = milestone;
+    const membership = await requireProjectMembership(session.user.id, projectId, prisma, workspaceId);
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to update this milestone.');
     }
@@ -148,8 +148,8 @@ export const PATCH = withActiveSubscription(async (request, { params }, { sessio
     // Is this request an actual status CHANGE? Re-sending the status the
     // milestone already has (a retry, a double click) is not a transition,
     // so it must not create a second timeline entry.
-    const statusChanged =
-      updateData.status !== undefined && updateData.status !== milestone.status;
+    const writesStatus = updateData.status !== undefined;
+    const statusChanged = writesStatus && updateData.status !== milestone.status;
     const eventType = statusChanged ? STATUS_CHANGE_EVENTS[updateData.status] : undefined;
 
     // The update and its activity event are saved in ONE transaction.
@@ -160,8 +160,9 @@ export const PATCH = withActiveSubscription(async (request, { params }, { sessio
     let updated;
     try {
       updated = await prisma.$transaction(async (tx) => {
+        if (writesStatus) await lockProjectForWork(tx, { projectId, workspaceId });
         const row = await tx.milestone.update({
-          where: statusChanged ? { id, status: milestone.status } : { id },
+          where: { id, projectId, project: { workspaceId }, ...(writesStatus && { status: milestone.status }) },
           data:  updateData,
         });
 
@@ -180,7 +181,7 @@ export const PATCH = withActiveSubscription(async (request, { params }, { sessio
         return row;
       });
     } catch (err) {
-      if (statusChanged && err?.code === "P2025") {
+      if (writesStatus && err?.code === "P2025") {
         throw new ConflictError("This milestone was just changed by someone else. Refresh the page and try again.");
       }
       throw err;

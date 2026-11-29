@@ -126,7 +126,7 @@ function Timeline({ request }) {
   return <p className="text-[11px] text-fp-text-secondary">{items.join(' · ')}</p>
 }
 
-export default function RequestRow({ request, projectId, canManage }) {
+export default function RequestRow({ request, projectId, canManage, onHold = false }) {
   const detailId = useId()
   const headerRef = useRef(null)
   const update = useUpdateClientRequest(projectId)
@@ -136,7 +136,7 @@ export default function RequestRow({ request, projectId, canManage }) {
   const isOpen = request.status === 'OPEN'
   const isSubmitted = request.status === 'SUBMITTED'
   const isCancelled = request.status === 'CANCELLED'
-  const overdue = isOpen && request.dueDate ? isOverdue(request.dueDate) : false
+  const overdue = !onHold && isOpen && request.dueDate && isOverdue(request.dueDate)
   const busy = update.isPending
   const error = update.isError ? friendlyError(update.error) : ''
 

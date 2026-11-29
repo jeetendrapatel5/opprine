@@ -60,6 +60,7 @@ export async function GET(request) {
       where: {
         status:    'IN_REVIEW',
         updatedAt: { lt: cutoffDate },
+        project:   { status: { not: 'ON_HOLD' } },
       },
       include: {
         project: {
@@ -126,6 +127,19 @@ export async function GET(request) {
         daysSinceSent,
         portalUrl,
       })
+
+      // Candidates can change while earlier reminders are sent.
+      const stillWaiting = await prisma.milestone.findUnique({
+        where: {
+          id: milestone.id,
+          projectId: project.id,
+          project: { workspaceId: project.workspaceId, status: { not: 'ON_HOLD' } },
+          status: 'IN_REVIEW',
+          updatedAt: { lt: cutoffDate },
+        },
+        select: { id: true },
+      })
+      if (!stillWaiting) continue
 
       // sendEmail returns { success: true } or { success: false, error }
       // It never throws — we handle errors inside sendEmail itself.

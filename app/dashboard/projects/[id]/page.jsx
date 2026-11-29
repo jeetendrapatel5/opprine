@@ -10,11 +10,15 @@ import { can } from '@/lib/project-permissions'
 import { getProjectBlockedLedger } from '@/lib/client-request-ledger'
 import { getEntitlements } from '@/lib/billing/entitlements'
 import { visibleProjectPanels } from '@/lib/project-panels'
+import { HOLD_REASON_MAX } from '@/lib/project-hold'
+import { getPendingProjectHoldRequest } from '@/lib/project-hold-requests'
 
 import ProjectTabs from '@/components/project/ProjectTabs'
 import MilestoneManager from '@/components/dashboard/milestones'
 import ClientReviewCard from '@/components/dashboard/ClientReviewCard'
 import ProjectHeader from '@/components/project/ProjectHeader'
+import ProjectHoldControl from '@/components/project/ProjectHoldControl'
+import ProjectHoldRequestReview from '@/components/project/ProjectHoldRequestReview'
 import GithubConnectPanel from '@/components/GithubConnectPanel'
 import ProjectPanelDialog from '@/components/ProjectPanelDialog'
 import RecentActivityPanel from '@/components/project/RecentActivityPanel'
@@ -133,6 +137,10 @@ export default async function ProjectPage({ params }) {
   const canViewInvoices = can(role, 'viewInvoices')
   const canManageGithubSecret = can(role, 'manageGithubWebhook')
   const canDraftShowcase = can(role, 'draftShowcase')
+  const canHoldProject = can(role, 'project:hold')
+  const canResumeProject = can(role, 'project:resume')
+  const canViewHoldRequest = can(role, 'project:hold-request:view')
+  const canDecideHoldRequest = can(role, 'project:hold-request:decide')
 
   // CHANGED — client and invoices are now only INCLUDED in the query
   // at all if the role permits viewing them (same principle as
@@ -149,7 +157,13 @@ export default async function ProjectPage({ params }) {
   // them has to do its own permission check to avoid rendering client
   // or invoice data that was never in the object to begin with.
   const project = await prisma.project.findUnique({
-    where: { id },
+    where: { id, workspaceId: activeWorkspace.workspaceId },
+    omit: {
+      heldAt: true,
+      heldById: true,
+      holdReason: !canResumeProject,
+      statusBeforeHold: !canResumeProject,
+    },
     include: {
       client: canViewClient,
       updates: { orderBy: { createdAt: 'desc' } },
@@ -178,13 +192,27 @@ export default async function ProjectPage({ params }) {
   // GithubConnectPanel below — never the raw `project` — so the real
   // secret never reaches this component's props for a PM or
   // Contributor.
+  const { holdReason, statusBeforeHold, ...projectForDisplay } = project
   const displayProject = {
-    ...project,
+    ...projectForDisplay,
     githubWebhookSecret: canManageGithubSecret ? project.githubWebhookSecret : null,
   }
 
   const portalLink = canViewClient ? buildPortalLink(project.client?.magicToken) : null
   const status = STATUS_CONFIG[project.status] ?? STATUS_CONFIG.ACTIVE
+  const onHold = project.status === 'ON_HOLD'
+  const previousStatus = statusBeforeHold && statusBeforeHold !== 'ON_HOLD'
+    ? STATUS_CONFIG[statusBeforeHold]?.label
+    : null
+  const showHoldAction = onHold ? canResumeProject && previousStatus : canHoldProject
+  const pendingHoldRequest = canViewHoldRequest
+    ? await getPendingProjectHoldRequest({
+        actorId: session.user.id, projectId: id, workspaceId: activeWorkspace.workspaceId,
+      }).catch((error) => {
+        console.error('[project page] Could not load the pending hold request:', error.code ?? error.name)
+        return null
+      })
+    : null
   const { completed, total, progress } = getMilestoneProgress(project.milestones)
   const daysActive = daysSince(project.createdAt)
   const clientViewedText = canViewClient ? timeAgoShort(project.client?.lastViewedAt) : null
@@ -287,6 +315,24 @@ export default async function ProjectPage({ params }) {
         rating={project.clientRating}
         client={clientInfo ? { name: project.client?.name, lastSeen: clientInfo.lastSeen } : null}
         portalLink={portalLink}
+        hold={onHold ? { reason: holdReason, missingPreviousStatus: canResumeProject && !previousStatus } : null}
+        holdAction={showHoldAction ? (
+          <ProjectHoldControl
+            projectId={project.id}
+            onHold={onHold}
+            previousStatus={previousStatus}
+            reasonMax={HOLD_REASON_MAX}
+          />
+        ) : null}
+        holdRequestReview={pendingHoldRequest && (
+          <ProjectHoldRequestReview
+            key={pendingHoldRequest.id}
+            projectId={project.id}
+            request={pendingHoldRequest}
+            onHold={onHold}
+            canDecide={canDecideHoldRequest}
+          />
+        )}
       />
 
       {/* WORKSPACE GRID */}
@@ -303,6 +349,7 @@ export default async function ProjectPage({ params }) {
             />
             <MilestoneManager
               projectId={project.id}
+              onHold={onHold}
               initialMilestones={project.milestones}
               freelancerName={session.user.name}
               clientName={canViewClient ? (project.client?.name ?? 'Client') : 'Client'}
@@ -433,6 +480,7 @@ export default async function ProjectPage({ params }) {
         >
           <ClientRequestsPanel
             projectId={project.id}
+            onHold={onHold}
             milestones={project.milestones.map((m) => ({ id: m.id, title: m.title }))}
             hasClient={Boolean(project.client)}
             permissions={permissions}

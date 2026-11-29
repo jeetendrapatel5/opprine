@@ -69,6 +69,7 @@ const DEFAULT_PERMISSIONS = {
 }
 
 export default function MilestoneRow({
+  onHold = false,
   milestone,
   onStatusChange,
   onMilestoneUpdate,
@@ -104,6 +105,7 @@ export default function MilestoneRow({
   onDragEnd,
 }) {
   const canManage = permissions?.canManageMilestones ?? false
+  const canChangeStatus = canManage && !onHold
 
   const [isOpen,         setIsOpen]        = useState(false)
   const [localUpdates,   setLocalUpdates]  = useState(milestone.milestoneUpdates ?? [])
@@ -204,7 +206,7 @@ export default function MilestoneRow({
               canManage is true. Otherwise it's a plain, non-interactive
               icon — a Contributor can still SEE the current status,
               just can't change it from here. */}
-          {canManage ? (
+          {canChangeStatus ? (
             <button
               onClick={() => onStatusChange(milestone.id, milestone.status)}
               disabled={isUpdating}
@@ -243,7 +245,7 @@ export default function MilestoneRow({
               <span className={`
                 shrink-0 flex items-center gap-1
                 text-[10px] font-semibold px-1.5 py-0.5 rounded-full
-                ${dueDateDisplay.isOverdue
+                ${!onHold && dueDateDisplay.isOverdue
                   ? 'bg-fp-danger/10 text-fp-danger'
                   : 'bg-fp-border/50 text-fp-text-tertiary'
                 }
@@ -285,7 +287,7 @@ export default function MilestoneRow({
               That's full milestone-management territory, not
               view-only, so it's hidden entirely for a Contributor
               rather than shown-then-blocked. */}
-          {canManage && milestone.status === 'IN_PROGRESS' && (
+          {canChangeStatus && milestone.status === 'IN_PROGRESS' && (
             <button
               onClick={() => setIsDeliveryOpen(true)}
               className="
@@ -307,7 +309,7 @@ export default function MilestoneRow({
               sees "Awaiting Client" / "Pending" etc., just can't click
               it to change it. */}
           {milestone.status !== 'IN_PROGRESS' && (
-            canManage ? (
+            canChangeStatus ? (
               <button
                 disabled={isUpdating || milestone.status === 'COMPLETED'}
                 onClick={() => onStatusChange(milestone.id, milestone.status)}
@@ -520,7 +522,7 @@ export default function MilestoneRow({
         )}
       </div>
 
-      {isDeliveryOpen && (
+      {isDeliveryOpen && canChangeStatus && (
         <DeliveryModal
           milestone={milestone}
           fileOptions={fileOptions}

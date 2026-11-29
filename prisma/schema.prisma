@@ -60,6 +60,8 @@ model User {
   // only has this one relation into User.
   createdMilestones Milestone[]
   createdClientRequests ClientRequest[]
+  heldProjects Project[] @relation("ProjectHeldBy")
+  decidedProjectHoldRequests ProjectHoldRequest[]
 
   notifications Notification[]
 
@@ -257,6 +259,9 @@ enum NotificationType {
   PROJECT_UPDATE_POSTED
   PROJECT_FILE_UPLOADED 
   CLIENT_REQUEST_SUBMITTED
+  PROJECT_HELD
+  PROJECT_RESUMED
+  PROJECT_HOLD_REQUESTED
 }
 
 // Join table: connects a User to a Project, with a PROJECT-scoped
@@ -341,6 +346,13 @@ model Project {
   invoices     Invoice[]
   clientRequests ClientRequest[]
   activity       ProjectActivity[]
+  holdRequests   ProjectHoldRequest[]
+
+  heldAt           DateTime?
+  heldById         String?
+  heldBy           User?     @relation("ProjectHeldBy", fields: [heldById], references: [id], onDelete: SetNull)
+  holdReason       String?   @db.VarChar(500)
+  statusBeforeHold Status?
 
   // ── Project Story / Case Study fields ─────────────────────────────────────
   // caseStudyEnabled gates the full story view on /showcase/[slug].
@@ -386,6 +398,29 @@ model Project {
   activityReads ProjectActivityRead[]
 }
 
+enum ProjectHoldRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+model ProjectHoldRequest {
+  id          String                   @id @default(cuid())
+  projectId   String
+  project     Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientId    String?
+  client      Client?                  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  status      ProjectHoldRequestStatus @default(PENDING)
+  reason      String                   @db.VarChar(500)
+  createdAt   DateTime                 @default(now())
+  decidedById String?
+  decidedBy   User?                    @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt   DateTime?
+
+  @@index([projectId, status])
+  @@index([clientId])
+}
+
 model File {
   id        String   @id @default(cuid())
   name      String
@@ -411,6 +446,7 @@ model Client {
   createdAt    DateTime  @default(now())
   projectId    String    @unique
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  holdRequests ProjectHoldRequest[]
 }
 
 model Update {
@@ -652,6 +688,11 @@ enum ProjectActivityType {
   CLIENT_REQUEST_SUBMITTED // the client answered
   CLIENT_REQUEST_ACCEPTED
   CLIENT_REQUEST_CANCELLED
+  PROJECT_HELD
+  PROJECT_RESUMED
+  PROJECT_HOLD_REQUESTED
+  PROJECT_HOLD_REQUEST_APPROVED
+  PROJECT_HOLD_REQUEST_DECLINED
 }
 
 enum ActivityActorType {

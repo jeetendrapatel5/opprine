@@ -44,6 +44,9 @@ const TYPE_ICON: Record<string, string> = {
   PROJECT_UPDATE_POSTED: 'MessageSquareText',
   PROJECT_FILE_UPLOADED: 'Paperclip',
   CLIENT_REQUEST_SUBMITTED: 'MessageSquareText',
+  PROJECT_HELD: 'FolderKanban',
+  PROJECT_RESUMED: 'FolderKanban',
+  PROJECT_HOLD_REQUESTED: 'FolderKanban',
 }
 
 // Mirrors buildHref() per type in NOTIFICATION_META
@@ -64,6 +67,9 @@ function buildHref(n: NotificationData): string | null {
     case 'PROJECT_UPDATE_POSTED':
     case 'PROJECT_FILE_UPLOADED':
     case 'CLIENT_REQUEST_SUBMITTED':
+    case 'PROJECT_HELD':
+    case 'PROJECT_RESUMED':
+    case 'PROJECT_HOLD_REQUESTED':
       return n.projectId ? `/dashboard/projects/${n.projectId}` : null
     default:
       return null

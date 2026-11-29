@@ -253,7 +253,7 @@ function DeliveryFile({ milestone, annotations }) {
   )
 }
 
-function DeliveryCard({ milestone, token }) {
+function DeliveryCard({ milestone, token, onHold }) {
   const router = useRouter()
   const checklistId = useId()
   const reasonId = useId()
@@ -289,8 +289,9 @@ function DeliveryCard({ milestone, token }) {
         action: 'approve',
       })
       router.refresh()
-    } catch {
-      alert('Failed to approve. Please try again.')
+    } catch (error) {
+      if (error?.response?.status === 409) router.refresh()
+      else alert('Failed to approve. Please try again.')
     } finally {
       setIsLoading(false)
     }
@@ -312,8 +313,9 @@ function DeliveryCard({ milestone, token }) {
       setIsRejecting(false)
       setRejectReason('')
       router.refresh()
-    } catch {
-      alert('Failed to submit feedback. Please try again.')
+    } catch (error) {
+      if (error?.response?.status === 409) router.refresh()
+      else alert('Failed to submit feedback. Please try again.')
     } finally {
       setIsLoading(false)
     }
@@ -322,7 +324,7 @@ function DeliveryCard({ milestone, token }) {
   return (
     <div className="rounded-xl border border-fp-portal-accent/30 bg-fp-portal-surface shadow-fp-card">
       <div className="p-4 sm:p-5">
-        <Badge tone="accent">Ready for your review</Badge>
+        <Badge tone={onHold ? 'neutral' : 'accent'}>{onHold ? 'Review paused' : 'Ready for your review'}</Badge>
 
         <h3 className="mt-3 font-display text-xl font-medium leading-snug text-fp-portal-text-primary">
           {milestone.deliveryHeadline ?? milestone.title}
@@ -340,7 +342,7 @@ function DeliveryCard({ milestone, token }) {
 
         {checklist.length > 0 && (
           <div className="mt-5">
-            <Eyebrow id={checklistId} className="mb-3">Before you approve, please check</Eyebrow>
+            <Eyebrow id={checklistId} className="mb-3">{onHold ? 'Review checklist' : 'Before you approve, please check'}</Eyebrow>
             <ul role="group" aria-labelledby={checklistId} className="space-y-2">
               {checklist.map((item, index) => {
                 const isChecked = checkedItems.has(index)
@@ -350,6 +352,7 @@ function DeliveryCard({ milestone, token }) {
                       type="button"
                       role="checkbox"
                       aria-checked={isChecked}
+                      disabled={onHold}
                       onClick={() => toggleCheck(index)}
                       className={`flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 ${focusRing} ${
                         isChecked
@@ -376,7 +379,7 @@ function DeliveryCard({ milestone, token }) {
           </div>
         )}
 
-        <div className="mt-5">
+        {!onHold && <div className="mt-5">
           {!isRejecting ? (
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <Button icon={XCircle} className="sm:flex-1" disabled={isLoading} onClick={() => setIsRejecting(true)}>
@@ -425,7 +428,7 @@ function DeliveryCard({ milestone, token }) {
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
         {workLog.length > 0 && (
           <div className="mt-5 border-t border-fp-portal-border pt-4">
@@ -478,7 +481,7 @@ function DeliveryCard({ milestone, token }) {
 
 // ── Timeline ──────────────────────────────────────────────────────────────────
 
-function MilestoneSummary({ milestone }) {
+function MilestoneSummary({ milestone, onHold }) {
   const { status } = milestone
 
   return (
@@ -498,7 +501,7 @@ function MilestoneSummary({ milestone }) {
         </p>
       )}
       {status === 'IN_PROGRESS' && (
-        <p className="mt-1 text-xs text-fp-portal-text-secondary">Currently being worked on</p>
+        <p className="mt-1 text-xs text-fp-portal-text-secondary">{onHold ? 'Paused' : 'Currently being worked on'}</p>
       )}
       {status === 'PENDING' && (
         <p className="mt-1 text-xs text-fp-portal-text-muted">
@@ -509,7 +512,7 @@ function MilestoneSummary({ milestone }) {
   )
 }
 
-export default function ProjectMilestones({ milestones, token }) {
+export default function ProjectMilestones({ milestones, token, onHold = false }) {
   if (!milestones || milestones.length === 0) return null
 
   return (
@@ -531,9 +534,9 @@ export default function ProjectMilestones({ milestones, token }) {
 
               <div className="min-w-0 flex-1">
                 {milestone.status === 'IN_REVIEW' ? (
-                  <DeliveryCard milestone={milestone} token={token} />
+                  <DeliveryCard milestone={milestone} token={token} onHold={onHold} />
                 ) : (
-                  <MilestoneSummary milestone={milestone} />
+                  <MilestoneSummary milestone={milestone} onHold={onHold} />
                 )}
               </div>
             </li>
