@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -25,6 +26,7 @@ model User {
   profileTagline String?
 
   bankAccounts BankAccount[]
+  createdPaymentConnections PaymentConnection[]
 
   // Every user has at least one WorkspaceMember row (their own workspace,
   // created automatically). Can have more later if invited into others.
@@ -97,6 +99,15 @@ model Workspace {
   subscription Subscription?
   checkoutAttempts CheckoutAttempt[]
   payments         Payment[]
+  paymentConnections PaymentConnection[]
+  bankAccounts BankAccount[]
+  invoiceBankReveals InvoiceBankReveal[]
+  invoicePaymentReports InvoicePaymentReport[]
+  invoicePaymentEmails InvoicePaymentEmail[]
+  invoicePaymentDetailsChangedAt DateTime?
+  paymentSettingsAudits PaymentSettingsAudit[]
+  invoicePaymentAttempts InvoicePaymentAttempt[]
+  invoicePayments InvoicePayment[]
   invites      WorkspaceInvite[]
 
   notifications Notification[]
@@ -306,6 +317,9 @@ model BankAccount {
   id     String @id @default(cuid())
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  isInvoiceAccount Boolean @default(false)
 
   label             String
   bankName          String
@@ -322,6 +336,67 @@ model BankAccount {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+  @@index([workspaceId])
+  @@unique([workspaceId], map: "BankAccount_one_invoice_account_per_workspace", where: raw("\"isInvoiceAccount\""))
+}
+
+model InvoiceBankReveal {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, invoiceId, createdAt])
+}
+
+model InvoiceBankRateLimit {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model PaymentConnection {
+  id               String                  @id @default(cuid())
+  workspaceId      String
+  workspace        Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider         PaymentProvider
+  mode             PaymentConnectionMode
+  label            String
+  publicKey        String
+  secretEnc        String
+  webhookSecretEnc String?
+  webhookId        String?
+  webhookConfiguredAt DateTime?
+  lastWebhookAt    DateTime?
+  status           PaymentConnectionStatus @default(ACTIVE)
+  isDefault        Boolean                 @default(false)
+  createdById      String
+  createdBy        User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  invoicePaymentAttempts InvoicePaymentAttempt[]
+
+  @@index([workspaceId])
+  @@unique([workspaceId], map: "PaymentConnection_one_default_per_workspace", where: raw("\"isDefault\""))
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  PAYPAL
+}
+
+enum PaymentConnectionMode {
+  TEST
+  LIVE
+}
+
+enum PaymentConnectionStatus {
+  ACTIVE
+  INVALID
+  DISCONNECTED
 }
 
 model Project {
@@ -693,6 +768,9 @@ enum ProjectActivityType {
   PROJECT_HOLD_REQUESTED
   PROJECT_HOLD_REQUEST_APPROVED
   PROJECT_HOLD_REQUEST_DECLINED
+  INVOICE_PAYMENT_REPORTED
+  INVOICE_PAYMENT_REJECTED
+  INVOICE_PAID
 }
 
 enum ActivityActorType {
@@ -814,9 +892,11 @@ enum MessageSender {
 model Invoice {
   id       String        @id @default(cuid())
   number   String // e.g. "INV-001" — human readable, shown to client
+  bankTransferReference String @unique @default(dbgenerated("('INV-'::text || (nextval('\"Invoice_bankTransferReference_seq\"'::regclass))::text)"))
   amount   Float // e.g. 2500.00
   currency String        @default("USD")
   status   InvoiceStatus @default(UNPAID)
+  paymentMode PaymentConnectionMode @default(LIVE)
   dueDate  DateTime? // optional payment deadline
   note     String?       @db.Text // optional message to client
 
@@ -840,15 +920,129 @@ model Invoice {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  paymentAttempt InvoicePaymentAttempt?
+  payment InvoicePayment?
+  paymentReports InvoicePaymentReport[]
+  paymentEmails InvoicePaymentEmail[]
 
   @@unique([projectId, number])
   @@index([stripePaymentLinkId])
 }
 
+model InvoicePaymentAttempt {
+  id              String            @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId       String            @unique
+  invoice         Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  connectionId    String
+  connection      PaymentConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  providerOrderId String?
+  approvalUrl     String?
+  returnState     String?           @unique
+  currency        String
+  amountMinor     BigInt
+  provisioningUntil DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([connectionId, providerOrderId])
+  @@index([workspaceId, connectionId])
+}
+
+model InvoicePayment {
+  id                String          @id @default(cuid())
+  workspaceId       String
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId         String          @unique
+  invoice           Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  provider          InvoicePaymentMethod
+  providerPaymentId String          @unique
+  mode              PaymentConnectionMode
+  currency          String
+  amountMinor       BigInt
+  paidAt            DateTime        @default(now())
+
+  @@index([workspaceId, paidAt])
+}
+
 enum InvoiceStatus {
   UNPAID
+  PAYMENT_REPORTED
   PAID
   CANCELLED
+}
+
+enum InvoicePaymentMethod {
+  RAZORPAY
+  PAYPAL
+  BANK_TRANSFER
+}
+
+enum InvoicePaymentReportStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model InvoicePaymentReport {
+  id                   String @id
+  workspaceId          String
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId            String
+  invoice              Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  status               InvoicePaymentReportStatus @default(PENDING)
+  transactionReference String?
+  proofPublicId        String?
+  proofExtension       String?
+  rejectionNote        String?
+  reviewedById         String?
+  reviewedAt           DateTime?
+  createdAt            DateTime @default(now())
+
+  @@index([workspaceId, invoiceId, createdAt])
+  @@unique([invoiceId], map: "InvoicePaymentReport_one_pending_per_invoice", where: raw("(\"status\" = 'PENDING'::\"InvoicePaymentReportStatus\")"))
+}
+
+model InvoicePaymentEmail {
+  id          String @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId   String?
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recipient   String
+  subject     String
+  html        String
+  attempts    Int @default(0)
+  nextAttempt DateTime @default(now())
+  sentAt      DateTime?
+
+  @@index([sentAt, nextAttempt])
+}
+
+enum PaymentSettingsAction {
+  CONNECTION_ADDED
+  CONNECTION_UPDATED
+  CONNECTION_DEFAULT_CHANGED
+  CONNECTION_DISCONNECTED
+  CONNECTION_INVALIDATED
+  CONNECTION_RECONNECTED
+  CONNECTION_WEBHOOK_CONFIGURED
+  INVOICE_ACCOUNT_SELECTED
+  INVOICE_ACCOUNT_CLEARED
+  INVOICE_ACCOUNT_DETAILS_CHANGED
+}
+
+model PaymentSettingsAudit {
+  id           String @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actorUserId  String?
+  action       PaymentSettingsAction
+  targetId     String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
 }
 
 enum UpdateType {

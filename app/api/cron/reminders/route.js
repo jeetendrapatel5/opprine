@@ -19,6 +19,7 @@ import prisma from '@/lib/prisma'
 import { sendEmail } from '@/lib/email'
 import { milestoneReminderEmail } from '@/lib/emailTemplates'
 import { sendDueRequestReminders } from '@/lib/client-request-reminders'
+import { deliverInvoiceEmails } from '@/lib/invoice-payment-email'
 
 export async function GET(request) {
   try {
@@ -37,6 +38,7 @@ export async function GET(request) {
       console.warn('[Cron] Unauthorized attempt to call /api/cron/reminders')
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    const invoiceEmails = await deliverInvoiceEmails(prisma).catch(() => ({ error: true }))
 
     // ── Step 2: Calculate the cutoff time ───────────────────────────────────
     // We want milestones that have been IN_REVIEW for AT LEAST 3 days.
@@ -177,6 +179,7 @@ export async function GET(request) {
       sent,
       failed,
       requests: requestReminders,
+      invoiceEmails,
       ranAt:    new Date().toISOString(),
     })
 

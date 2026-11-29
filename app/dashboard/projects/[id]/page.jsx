@@ -14,6 +14,9 @@ import { HOLD_REASON_MAX } from '@/lib/project-hold'
 import { getPendingProjectHoldRequest } from '@/lib/project-hold-requests'
 
 import ProjectTabs from '@/components/project/ProjectTabs'
+import { invoiceShareUrl } from '@/lib/invoice-payment-links'
+import { getInvoiceBankCurrency } from '@/lib/invoice-bank-transfer'
+import { ownerPaymentReportSelect } from '@/lib/invoice-payment-reports'
 import MilestoneManager from '@/components/dashboard/milestones'
 import ClientReviewCard from '@/components/dashboard/ClientReviewCard'
 import ProjectHeader from '@/components/project/ProjectHeader'
@@ -135,6 +138,7 @@ export default async function ProjectPage({ params }) {
   // string anywhere past this block.
   const canViewClient = can(role, 'viewClient')
   const canViewInvoices = can(role, 'viewInvoices')
+  const canCreateInvoices = can(role, 'createInvoices')
   const canManageGithubSecret = can(role, 'manageGithubWebhook')
   const canDraftShowcase = can(role, 'draftShowcase')
   const canHoldProject = can(role, 'project:hold')
@@ -177,7 +181,15 @@ export default async function ProjectPage({ params }) {
         },
       },
       invoices: canViewInvoices
-        ? { orderBy: { createdAt: 'desc' }, include: { milestone: { select: { title: true } } } }
+        ? {
+            orderBy: { createdAt: 'desc' },
+            include: {
+              milestone: { select: { title: true } },
+              paymentReports: can(role, 'reviewInvoicePayments') && {
+                where: { workspaceId: activeWorkspace.workspaceId, status: 'PENDING' }, take: 1, select: ownerPaymentReportSelect,
+              },
+            },
+          }
         : false,
     },
   })
@@ -193,8 +205,16 @@ export default async function ProjectPage({ params }) {
   // secret never reaches this component's props for a PM or
   // Contributor.
   const { holdReason, statusBeforeHold, ...projectForDisplay } = project
+  const invoiceBankCurrency = canCreateInvoices ? await getInvoiceBankCurrency(prisma, activeWorkspace.workspaceId) : null
   const displayProject = {
     ...projectForDisplay,
+    invoiceBankCurrency,
+    ...(canViewInvoices && canViewClient && {
+      invoices: project.invoices.map((invoice) => ({
+        ...invoice,
+        paymentUrl: invoiceShareUrl(project.client?.magicToken, invoice.id),
+      })),
+    }),
     githubWebhookSecret: canManageGithubSecret ? project.githubWebhookSecret : null,
   }
 
@@ -252,7 +272,7 @@ export default async function ProjectPage({ params }) {
     // ProjectTabs has no way to know it should hide the Invoices tab
     // entirely for a Contributor, versus just rendering an empty one.
     canViewInvoices,
-    canCreateInvoices: can(role, 'createInvoices'),
+    canCreateInvoices,
     canEditInvoices: can(role, 'editInvoices'),
     // Client Requests panel (see lib/project-permissions.js)
     canViewClientRequests: can(role, 'viewClientRequests'),

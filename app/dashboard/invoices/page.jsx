@@ -6,6 +6,11 @@ import prisma from '@/lib/prisma'
 import InvoiceFilters from '@/components/InvoiceFilters'
 import NewInvoiceModal from '@/components/NewInvoiceModal'
 import CopyLinkButton from '@/components/CopyLinkButton'
+import { invoiceShareUrl } from '@/lib/invoice-payment-links'
+import { getInvoiceBankCurrency } from '@/lib/invoice-bank-transfer'
+import { can } from '@/lib/project-permissions'
+import { ownerPaymentReportSelect } from '@/lib/invoice-payment-reports'
+import PaymentReportReview from '@/components/dashboard/invoices/PaymentReportReview'
 import ExportCsvButton from '@/components/ExportCsvButton'
 import {
   Receipt,
@@ -156,6 +161,11 @@ function RevenueTrend({ buckets, currency }) {
 }
 
 function StatusIndicator({ invoice, overdue }) {
+  if (invoice.status === 'PAYMENT_REPORTED') {
+    return <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fp-warning">
+      <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Payment reported
+    </span>
+  }
   if (invoice.status === 'PAID') {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fp-accent-hover">
@@ -217,20 +227,25 @@ function NoResultsState() {
 export default async function InvoicesPage({ searchParams }) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.id) redirect('/signin')
-  const { workspaceId } = await requirePaidDashboardWorkspace(session.user.id)
+  const { workspaceId, role } = await requirePaidDashboardWorkspace(session.user.id)
+  const canReview = can(role, 'reviewInvoicePayments')
 
   const params = await searchParams
   const statusFilter = params?.status ?? 'all'
   const query = (params?.q ?? '').trim()
 
-  const [invoices, projects] = await Promise.all([
+  const [invoices, projects, bankCurrency] = await Promise.all([
     prisma.invoice.findMany({
-      where: { project: { workspaceId, userId: session.user.id } },
+      where: {
+        project: { workspaceId },
+        OR: [{ project: { userId: session.user.id } }, ...(canReview ? [{ status: 'PAYMENT_REPORTED' }] : [])],
+      },
       include: {
         project: {
-          select: { id: true, name: true, client: { select: { name: true, email: true } } },
+          select: { id: true, name: true, client: { select: { name: true, email: true, magicToken: true } } },
         },
         milestone: { select: { id: true, title: true } },
+        paymentReports: canReview && { where: { workspaceId, status: 'PENDING' }, take: 1, select: ownerPaymentReportSelect },
       },
       orderBy: { createdAt: 'desc' },
     }),
@@ -243,6 +258,7 @@ export default async function InvoicesPage({ searchParams }) {
       },
       orderBy: { name: 'asc' },
     }),
+    can(role, 'createInvoices') ? getInvoiceBankCurrency(prisma, workspaceId) : null,
   ])
 
   const now = new Date()
@@ -264,7 +280,7 @@ export default async function InvoicesPage({ searchParams }) {
     .reduce((sum, i) => sum + i.amount, 0)
 
   const outstanding = primaryInvoices
-    .filter((i) => i.status === 'UNPAID' && !isOverdue(i, now))
+    .filter((i) => i.status === 'PAYMENT_REPORTED' || (i.status === 'UNPAID' && !isOverdue(i, now)))
     .reduce((sum, i) => sum + i.amount, 0)
 
   const overdueAmount = primaryInvoices
@@ -291,6 +307,7 @@ export default async function InvoicesPage({ searchParams }) {
     all: invoices.length,
     paid: invoices.filter((i) => i.status === 'PAID').length,
     unpaid: unpaidNotOverdueAll.length,
+    reported: invoices.filter((i) => i.status === 'PAYMENT_REPORTED').length,
     overdue: overdueAll.length,
     cancelled: invoices.filter((i) => i.status === 'CANCELLED').length,
   }
@@ -301,6 +318,8 @@ export default async function InvoicesPage({ searchParams }) {
     filteredInvoices = filteredInvoices.filter((i) => i.status === 'UNPAID' && !isOverdue(i, now))
   else if (statusFilter === 'overdue')
     filteredInvoices = filteredInvoices.filter((i) => isOverdue(i, now))
+  else if (statusFilter === 'reported')
+    filteredInvoices = filteredInvoices.filter((i) => i.status === 'PAYMENT_REPORTED')
   else if (statusFilter === 'cancelled')
     filteredInvoices = filteredInvoices.filter((i) => i.status === 'CANCELLED')
 
@@ -309,6 +328,7 @@ export default async function InvoicesPage({ searchParams }) {
     filteredInvoices = filteredInvoices.filter(
       (i) =>
         i.number?.toLowerCase().includes(q) ||
+        i.bankTransferReference?.toLowerCase().includes(q) ||
         i.project?.name?.toLowerCase().includes(q) ||
         i.project?.client?.name?.toLowerCase().includes(q)
     )
@@ -321,6 +341,8 @@ export default async function InvoicesPage({ searchParams }) {
     subtitle = `${overdueAll.length} invoice${overdueAll.length > 1 ? 's' : ''} overdue and waiting on clients.`
   } else if (unpaidNotOverdueAll.length > 0) {
     subtitle = `${unpaidNotOverdueAll.length} invoice${unpaidNotOverdueAll.length > 1 ? 's' : ''} awaiting payment.`
+  } else if (statusCounts.reported > 0) {
+    subtitle = `${statusCounts.reported} payment report${statusCounts.reported === 1 ? '' : 's'} awaiting review.`
   } else {
     subtitle = 'All invoices are settled. Nice work.'
   }
@@ -337,7 +359,7 @@ export default async function InvoicesPage({ searchParams }) {
         </div>
         <div className="flex items-center gap-2 shrink-0 pt-3">
           <ExportCsvButton invoices={filteredInvoices} />
-          <NewInvoiceModal projects={projects} nextNumber={nextInvoiceNumber} />
+          <NewInvoiceModal projects={projects} nextNumber={nextInvoiceNumber} bankCurrency={bankCurrency} />
         </div>
       </div>
 
@@ -421,6 +443,9 @@ export default async function InvoicesPage({ searchParams }) {
                     <tr key={inv.id} className="hover:bg-fp-surface/50 transition-colors">
                       <td className="px-5 py-4 align-top">
                         <p className="font-mono text-fp-text-primary text-sm">{inv.number}</p>
+                        {inv.bankTransferReference && (
+                          <p className="mt-0.5 text-xs text-fp-text-secondary">Reference {inv.bankTransferReference}</p>
+                        )}
                         {inv.milestone && (
                           <p className="text-fp-text-tertiary text-xs mt-0.5">{inv.milestone.title}</p>
                         )}
@@ -436,6 +461,10 @@ export default async function InvoicesPage({ searchParams }) {
                       </td>
                       <td className="px-5 py-4 align-top">
                         <StatusIndicator invoice={inv} overdue={overdue} />
+                        {inv.status === 'PAYMENT_REPORTED' && inv.paymentReports?.[0] && (
+                          <PaymentReportReview key={inv.paymentReports[0].id}
+                            invoiceId={inv.id} workspaceId={workspaceId} report={inv.paymentReports[0]} />
+                        )}
                       </td>
                       <td className="px-5 py-4 align-top text-sm">
                         {inv.dueDate ? (
@@ -447,7 +476,7 @@ export default async function InvoicesPage({ searchParams }) {
                         )}
                       </td>
                       <td className="px-5 py-4 align-top text-right">
-                        <CopyLinkButton url={inv.stripePaymentLinkUrl} />
+                        <CopyLinkButton url={inv.stripePaymentLinkUrl ?? invoiceShareUrl(inv.project.client?.magicToken, inv.id)} />
                       </td>
                     </tr>
                   )

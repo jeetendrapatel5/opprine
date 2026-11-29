@@ -7,8 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Dialog } from 'radix-ui'
 import { Plus, X, Loader2 } from 'lucide-react'
-
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD']
+import { invoiceCurrencyOptions } from '@/lib/invoice-currencies'
 
 const invoiceSchema = z.object({
   projectId: z.string().min(1, 'Select a project'),
@@ -19,10 +18,11 @@ const invoiceSchema = z.object({
   note: z.string().max(500).optional(),
 })
 
-export default function NewInvoiceModal({ projects, nextNumber }) {
+export default function NewInvoiceModal({ projects, nextNumber, bankCurrency }) {
   const [open, setOpen] = useState(false)
   const [serverError, setServerError] = useState(null)
   const router = useRouter()
+  const { defaultCurrency, currencies } = invoiceCurrencyOptions(bankCurrency)
 
   const {
     register,
@@ -32,10 +32,11 @@ export default function NewInvoiceModal({ projects, nextNumber }) {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(invoiceSchema),
-    defaultValues: { currency: 'USD' },
+    defaultValues: { currency: defaultCurrency },
   })
 
   const selectedProjectId = watch('projectId')
+  const selectedCurrency = watch('currency')
   const milestones = useMemo(
     () => projects.find((p) => p.id === selectedProjectId)?.milestones ?? [],
     [projects, selectedProjectId]
@@ -44,8 +45,6 @@ export default function NewInvoiceModal({ projects, nextNumber }) {
   async function onSubmit(values) {
     setServerError(null)
     try {
-      // Expects POST /api/invoices — create the Invoice row, generate the
-      // Stripe payment link server-side, and return the created record.
       const res = await fetch('/api/invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -56,7 +55,7 @@ export default function NewInvoiceModal({ projects, nextNumber }) {
         throw new Error(data?.error ?? 'Could not create the invoice. Try again.')
       }
       setOpen(false)
-      reset()
+      reset({ currency: defaultCurrency })
       router.refresh()
     } catch (err) {
       setServerError(err.message)
@@ -81,10 +80,8 @@ export default function NewInvoiceModal({ projects, nextNumber }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) {
-          reset()
-          setServerError(null)
-        }
+        reset({ currency: defaultCurrency })
+        setServerError(null)
       }}
     >
       <Dialog.Trigger asChild>
@@ -179,7 +176,7 @@ export default function NewInvoiceModal({ projects, nextNumber }) {
                   {...register('currency')}
                   className="bg-fp-surface border border-fp-border rounded-lg px-3 py-2 text-sm text-fp-text-primary focus:outline-none focus:ring-2 focus:ring-fp-accent/30"
                 >
-                  {CURRENCIES.map((c) => (
+                  {currencies.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
@@ -187,6 +184,11 @@ export default function NewInvoiceModal({ projects, nextNumber }) {
                 </select>
               </div>
             </div>
+            {bankCurrency && selectedCurrency !== bankCurrency && (
+              <p className="text-xs text-fp-text-secondary">
+                The selected invoice bank account supports {bankCurrency}. Choose {bankCurrency} to offer bank transfer.
+              </p>
+            )}
             {errors.amount && <p className="text-fp-warning text-xs">{errors.amount.message}</p>}
 
             <div>

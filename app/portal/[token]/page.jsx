@@ -12,9 +12,15 @@ import { listPortalRequests, markRequestsViewed } from '@/lib/client-requests'
 import { HOLD_REASON_MAX } from '@/lib/project-hold'
 import { getPortalHoldRequestStatus } from '@/lib/project-hold-requests'
 import PortalView from '@/components/portal/PortalView'
+import { hasDefaultInvoiceConnection, invoiceCheckoutMode } from '@/lib/invoice-payments'
+import { bankCheckoutIsOpen, getInvoiceBankCurrency, invoiceBankTransferBlocker, invoiceCheckoutAvailability } from '@/lib/invoice-bank-transfer'
+import { invoiceBankDetailsChangedRecently } from '@/lib/payment-settings-safety'
 
-export default async function PortalPage({ params }) {
+export const metadata = { referrer: 'no-referrer' }
+
+export default async function PortalPage({ params, searchParams }) {
   const { token } = await params
+  const { invoice: requestedInvoiceId, payment: paymentResult } = await searchParams
 
   const client = await prisma.client.findUnique({
     where: { magicToken: token },
@@ -24,6 +30,7 @@ export default async function PortalPage({ params }) {
         select: {
           id: true,
           workspaceId: true,
+          workspace: { select: { invoicePaymentDetailsChangedAt: true } },
           name: true,
           status: true,
           clientRating: true,
@@ -46,13 +53,17 @@ export default async function PortalPage({ params }) {
             select: {
               id: true,
               number: true,
+              bankTransferReference: true,
               amount: true,
               currency: true,
               status: true,
+              paymentMode: true,
               dueDate: true,
               note: true,
               paidAt: true,
               stripePaymentLinkUrl: true,
+              stripePaymentLinkId: true,
+              paymentAttempt: { select: { providerOrderId: true, provisioningUntil: true, connection: { select: { mode: true, status: true, workspaceId: true } } } },
               milestone: { select: { title: true } },
             },
           },
@@ -62,8 +73,47 @@ export default async function PortalPage({ params }) {
   })
 
   if (!client) notFound()
-  const { project } = client
+  const { workspace, ...project } = client.project
+  const bankChange = workspace.invoicePaymentDetailsChangedAt
+  const recentBankChange = invoiceBankDetailsChangedRecently(bankChange)
   const onHold = project.status === 'ON_HOLD'
+  const mode = invoiceCheckoutMode()
+  const unpaidInvoiceIds = project.invoices.filter((invoice) => invoice.status === 'UNPAID').map((invoice) => invoice.id)
+  const [hasOnlineConnection, bankCurrency, rejectedReports] = await Promise.all([
+    !onHold && project.invoices.some((invoice) =>
+      invoice.status === 'UNPAID' && invoice.paymentMode === mode && !invoice.stripePaymentLinkUrl && !invoice.stripePaymentLinkId)
+      && hasDefaultInvoiceConnection(project.workspaceId),
+    !onHold && project.invoices.some((invoice) => invoice.status === 'UNPAID' && invoice.paymentMode === 'LIVE'
+      && !invoice.stripePaymentLinkUrl && !invoice.stripePaymentLinkId)
+      && getInvoiceBankCurrency(prisma, project.workspaceId),
+    unpaidInvoiceIds.length ? prisma.invoicePaymentReport.findMany({
+      where: {
+        workspaceId: project.workspaceId, invoiceId: { in: unpaidInvoiceIds }, status: 'REJECTED',
+        invoice: { projectId: project.id, project: { workspaceId: project.workspaceId, client: { magicToken: token } } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['invoiceId'],
+      select: { invoiceId: true, rejectionNote: true },
+    }) : [],
+  ])
+  const rejectionNotes = new Map(rejectedReports.map((report) => [report.invoiceId, report.rejectionNote]))
+  const invoices = project.invoices.map(({ paymentAttempt, stripePaymentLinkId, ...invoice }) => {
+    const { canPayOnline, checkoutNeedsReview } = invoiceCheckoutAvailability(
+      { ...invoice, paymentAttempt, stripePaymentLinkId }, { onHold, mode, workspaceId: project.workspaceId, hasOnlineConnection },
+    )
+    const bankTransferBlocker = invoiceBankTransferBlocker({ ...invoice, stripePaymentLinkId }, {
+      onHold, currency: bankCurrency, canPayOnline, token,
+      hasOpenCheckout: bankCheckoutIsOpen(paymentAttempt),
+    })
+    const canPayByBank = bankTransferBlocker === null
+    const hasBankNotice = recentBankChange && invoice.paymentMode === 'LIVE' && ['UNPAID', 'PAYMENT_REPORTED'].includes(invoice.status)
+      && !stripePaymentLinkId && !invoice.stripePaymentLinkUrl
+    return {
+      ...invoice, canPayOnline, canPayByBank, bankTransferBlocker, checkoutNeedsReview, hasBankNotice,
+      bankRevision: canPayByBank ? bankChange?.getTime() ?? null : null,
+      paymentRejectionNote: rejectionNotes.get(invoice.id) ?? null,
+    }
+  })
 
   // Fire-and-forget: record when the client opened the portal. The catch keeps
   // a failure from becoming an unhandled rejection.
@@ -116,8 +166,8 @@ export default async function PortalPage({ params }) {
   return (
     <PortalView
       token={token}
-      client={client}
-      project={project}
+      client={{ name: client.name }}
+      project={{ ...project, invoices }}
       milestones={milestones}
       progress={progress}
       teamMembers={teamMembers}
@@ -125,6 +175,8 @@ export default async function PortalPage({ params }) {
       actionItems={actionItems}
       holdRequestStatus={holdRequestStatus}
       holdReasonMax={HOLD_REASON_MAX}
+      requestedInvoiceId={requestedInvoiceId}
+      paymentResult={paymentResult}
     />
   )
 }

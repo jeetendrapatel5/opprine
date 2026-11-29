@@ -1,84 +1,60 @@
-// app/api/invoices/[id]/route.js
-
-import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
-import { NextResponse } from 'next/server'
+import { withActiveSubscription } from '@/lib/billing/protect'
 import prisma from '@/lib/prisma'
 import Stripe from 'stripe'
+import { after } from 'next/server'
 import { requireProjectMembership } from '@/lib/project'
 import { can } from '@/lib/project-permissions'
-import { ForbiddenError } from '@/lib/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
+import { assertInvoiceStatusChange, finalizeInvoicePayment, invoiceWhere, lockInvoice } from '@/lib/invoice-payments'
+import { deliverInvoiceEmails } from '@/lib/invoice-payment-email'
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: '2024-04-10',
-})
+const ALLOWED_STATUSES = ['UNPAID', 'PAID', 'CANCELLED']
 
 export const PATCH = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
     const { id } = await params
-    const body = await request.json()
-    const ALLOWED_STATUSES = ['UNPAID', 'PAID', 'CANCELLED']
-    const { status } = body
-
-    if (!status || !ALLOWED_STATUSES.includes(status)) {
-      return NextResponse.json(
-        { error: `status must be one of: ${ALLOWED_STATUSES.join(', ')}` },
-        { status: 400 }
-      )
+    const { status } = await request.json().catch(() => ({})) ?? {}
+    if (!ALLOWED_STATUSES.includes(status)) {
+      throw new ValidationError(`status must be one of: ${ALLOWED_STATUSES.join(', ')}`)
     }
 
-    // CHANGED: was `prisma.invoice.findFirst({ where: { id, project:
-    // { userId: session.user.id } } })` — same creator-only bug as
-    // POST /api/invoices. Fetch first (need projectId before a
-    // project-scoped role check can run — same "fetch, then
-    // authorize" order as the milestone routes), then check
-    // membership + the matrix.
+    const { workspaceId } = activeWorkspace
     const invoice = await prisma.invoice.findUnique({
-      where: { id },
-      select: { id: true, projectId: true, stripePaymentLinkId: true },
+      where: { id, project: { workspaceId } },
+      select: { projectId: true, stripePaymentLinkId: true },
     })
-
-    if (!invoice) {
-      return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    }
-
-    // can(role, 'editInvoices') is true for Owner/Admin only — PM has
-    // viewInvoices but NOT editInvoices (view only, per the matrix),
-    // so a PM hitting this route now gets a clear 403 instead of
-    // either silently succeeding (the old bug, if they happened to be
-    // the creator) or silently failing for the wrong reason.
-    await requireProjectInWorkspace(invoice.projectId, activeWorkspace.workspaceId)
-    const membership = await requireProjectMembership(session.user.id, invoice.projectId)
+    if (!invoice) throw new NotFoundError('Invoice not found.')
+    const membership = await requireProjectMembership(session.user.id, invoice.projectId, prisma, workspaceId)
     if (!can(membership.role, 'editInvoices')) {
       throw new ForbiddenError('You do not have permission to update invoices on this project.')
     }
 
-    // If cancelling, also deactivate the Stripe Payment Link so the client
-    // can no longer pay a cancelled invoice.
     if (status === 'CANCELLED' && invoice.stripePaymentLinkId) {
       try {
-        await stripe.paymentLinks.update(invoice.stripePaymentLinkId, {
-          active: false,
-        })
-      } catch (stripeError) {
-        // Log but don't block — the invoice should still be cancelled
-        // even if Stripe deactivation fails (e.g. link already deactivated)
-        console.error('[PATCH invoice] Stripe deactivation failed:', stripeError.message)
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2024-04-10' })
+        await stripe.paymentLinks.update(invoice.stripePaymentLinkId, { active: false })
+      } catch {
+        console.error('[PATCH invoice] Stripe link deactivation failed.')
       }
     }
 
-    const updated = await prisma.invoice.update({
-      where: { id },
-      data: { status },
+    const scope = { invoiceId: id, workspaceId, projectId: invoice.projectId }
+    const { updated, sendReceipt } = await prisma.$transaction(async (tx) => {
+      await lockInvoice(tx, scope)
+      const current = await assertInvoiceStatusChange(tx, scope, status)
+      const stripeLinked = current.stripePaymentLinkId || current.stripePaymentLinkUrl
+      if (status === 'PAID' && current.status !== 'PAID' && !stripeLinked) {
+        return { updated: await finalizeInvoicePayment(tx, scope, {
+          invoice: current, expectedStatus: current.status, actor: { type: 'USER', userId: session.user.id },
+        }), sendReceipt: current.paymentMode === 'LIVE' }
+      }
+      const data = { status, ...(!stripeLinked && current.status === 'PAID' && status !== 'PAID' && { paidAt: null }) }
+      return { updated: await tx.invoice.update({ where: invoiceWhere(scope), data }) }
     })
-
-    return NextResponse.json(updated)
-
+    if (sendReceipt) after(() => deliverInvoiceEmails(prisma, { workspaceId, invoiceId: id }))
+    return Response.json(updated)
   } catch (error) {
-    if (error.name === 'NotFoundError' || error.name === 'ForbiddenError') {
-      return handleApiError(error)
-    }
-    console.error('[PATCH /api/invoices/[id]]', error)
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+    return handleApiError(error)
   }
 })

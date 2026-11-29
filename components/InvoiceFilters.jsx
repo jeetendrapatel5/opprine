@@ -8,6 +8,7 @@ const TABS = [
   { value: 'all', label: 'All' },
   { value: 'paid', label: 'Paid' },
   { value: 'unpaid', label: 'Unpaid' },
+  { value: 'reported', label: 'Payment reported' },
   { value: 'overdue', label: 'Overdue' },
   { value: 'cancelled', label: 'Cancelled' },
 ]

@@ -81,7 +81,7 @@ function buildOverview({ milestones, requests, project, actionItems, onHold }) {
     items.push({
       id: 'invoices', priority: overdue ? 2 : 4, view: 'invoices', action: 'Pay', cta: 'Open invoices',
       label: plural(unpaid.length, 'unpaid invoice'),
-      detail: overdue ? 'At least one is overdue' : 'Pay securely with Stripe',
+      detail: overdue ? 'At least one is overdue' : 'View available payment options',
       tone: overdue ? 'danger' : 'accent',
       meta: mostUrgentDue(unpaid.map((inv) => inv.dueDate), now),
     })
@@ -156,6 +156,8 @@ export default function PortalView({
   actionItems,
   holdRequestStatus,
   holdReasonMax,
+  requestedInvoiceId,
+  paymentResult,
 }) {
   const onHold = project.status === 'ON_HOLD'
   const freelancerName = project.user.name || 'Your developer'
@@ -168,7 +170,7 @@ export default function PortalView({
   const count = (id) => attention.some((a) => a.id === id)
   const inReview = milestones.filter((m) => m.status === 'IN_REVIEW').length
   const openRequests = requests.filter((r) => r.status === 'OPEN').length
-  const unpaid = invoices.filter((inv) => inv.status === 'UNPAID').length
+  const unpaid = invoices.filter((inv) => inv.status === 'UNPAID' || inv.status === 'PAYMENT_REPORTED').length
 
   const navItems = [
     {
@@ -270,6 +272,9 @@ export default function PortalView({
       <InvoicePanel
         invoices={onHold ? project.invoices.map((invoice) => ({ ...invoice, stripePaymentLinkUrl: null })) : project.invoices}
         onHold={onHold}
+        token={token}
+        requestedInvoiceId={requestedInvoiceId}
+        paymentResult={paymentResult}
       />
     ),
   }

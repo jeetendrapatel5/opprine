@@ -15,11 +15,16 @@
 import { useState } from 'react'
 import { ExternalLink, XCircle, Loader2, Copy, CheckCircle2 } from 'lucide-react'
 import axios from 'axios'
+import PaymentReportReview from './PaymentReportReview'
 
 const statusConfig = {
   UNPAID: {
     label: 'Unpaid',
     className: 'bg-amber-50 text-amber-700',
+  },
+  PAYMENT_REPORTED: {
+    label: 'Payment reported',
+    className: 'text-fp-warning',
   },
   PAID: {
     label: 'Paid',
@@ -51,7 +56,7 @@ function formatDate(date) {
 }
 
 // Individual invoice row
-function InvoiceRow({ invoice, onCancel, canEdit }) {
+function InvoiceRow({ invoice, onCancel, canEdit, workspaceId }) {
   const [isCancelling, setIsCancelling] = useState(false)
   const [copied,       setCopied]       = useState(false)
   const status = statusConfig[invoice.status] ?? statusConfig.UNPAID
@@ -75,12 +80,12 @@ function InvoiceRow({ invoice, onCancel, canEdit }) {
     // BUG FIX: clipboard API can fail on HTTP (non-HTTPS) or in certain browsers.
     // Always wrap in try/catch to avoid an unhandled promise rejection crashing the UI.
     try {
-      await navigator.clipboard.writeText(invoice.stripePaymentLinkUrl)
+      await navigator.clipboard.writeText(invoice.stripePaymentLinkUrl ?? invoice.paymentUrl)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
       // Fallback: select + copy for older browsers
-      alert('Could not copy automatically. URL: ' + invoice.stripePaymentLinkUrl)
+      alert('Could not copy automatically. URL: ' + (invoice.stripePaymentLinkUrl ?? invoice.paymentUrl))
     }
   }
 
@@ -98,6 +103,9 @@ function InvoiceRow({ invoice, onCancel, canEdit }) {
               {status.label}
             </span>
           </div>
+          {invoice.bankTransferReference && (
+            <p className="mt-0.5 text-xs text-fp-text-secondary">Reference {invoice.bankTransferReference}</p>
+          )}
           {invoice.milestone && (
             <p className="text-xs text-gray-400 mt-0.5">
               For: {invoice.milestone.title}
@@ -136,7 +144,7 @@ function InvoiceRow({ invoice, onCancel, canEdit }) {
                 already exists, it doesn't change invoice state. A PM
                 with view-only invoice access should still be able to
                 grab the link to send to the client themselves. */}
-            {invoice.stripePaymentLinkUrl && (
+            {(invoice.stripePaymentLinkUrl || invoice.paymentUrl) && (
               <button
                 onClick={copyPaymentLink}
                 className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-indigo-600 transition-colors"
@@ -150,9 +158,9 @@ function InvoiceRow({ invoice, onCancel, canEdit }) {
             )}
 
             {/* Open in Stripe — unchanged, same reasoning as Copy link. */}
-            {invoice.stripePaymentLinkUrl && (
+            {(invoice.stripePaymentLinkUrl || invoice.paymentUrl) && (
               <a
-                href={invoice.stripePaymentLinkUrl}
+                href={invoice.stripePaymentLinkUrl ?? invoice.paymentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-indigo-600 transition-colors"
@@ -184,11 +192,15 @@ function InvoiceRow({ invoice, onCancel, canEdit }) {
           </div>
         )}
       </div>
+      {invoice.status === 'PAYMENT_REPORTED' && invoice.paymentReports?.[0] && (
+        <PaymentReportReview key={invoice.paymentReports[0].id}
+          invoiceId={invoice.id} workspaceId={workspaceId} report={invoice.paymentReports[0]} />
+      )}
     </div>
   )
 }
 
-export default function InvoiceList({ invoices = [], onCancel, canEdit = false }) {
+export default function InvoiceList({ invoices = [], onCancel, canEdit = false, workspaceId }) {
   if (invoices.length === 0) {
     return (
       <div className="text-center py-10 bg-fp-base rounded-2xl">
@@ -213,6 +225,7 @@ export default function InvoiceList({ invoices = [], onCancel, canEdit = false }
           invoice={invoice}
           onCancel={onCancel}
           canEdit={canEdit}
+          workspaceId={workspaceId}
         />
       ))}
     </div>

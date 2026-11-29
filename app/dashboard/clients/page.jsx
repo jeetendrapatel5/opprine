@@ -57,7 +57,7 @@ export default async function ClientsPage() {
 
   const pendingRevenue = clients.reduce((sum, c) =>
     sum + c.project.invoices
-      .filter(i => i.status === 'UNPAID')
+      .filter(i => i.status === 'UNPAID' || i.status === 'PAYMENT_REPORTED')
       .reduce((s, i) => s + i.amount, 0),
   0)
 

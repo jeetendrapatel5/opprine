@@ -152,7 +152,7 @@ export default async function ProjectsPage({ searchParams }) {
     workspaceId: membership.workspaceId,
     ...accessScope,
     ...(status ? { status } : {}),
-    ...(financial === 'unpaid' ? { invoices: { some: { status: 'UNPAID' } } } : {}),
+    ...(financial === 'unpaid' ? { invoices: { some: { status: { in: ['UNPAID', 'PAYMENT_REPORTED'] } } } } : {}),
     ...searchFilter,
   }
 
@@ -188,7 +188,7 @@ export default async function ProjectsPage({ searchParams }) {
     prisma.project.count({ where: { workspaceId: membership.workspaceId, ...accessScope, status: 'ON_HOLD' } }),
     prisma.invoice.count({
       where: {
-        status: 'UNPAID',
+        status: { in: ['UNPAID', 'PAYMENT_REPORTED'] },
         project: {
           workspaceId: membership.workspaceId,
           ...(invoiceVisibleProjectIds !== null ? { id: { in: invoiceVisibleProjectIds } } : {}),
@@ -379,7 +379,7 @@ function ProjectRow({ project, role }) {
   const canViewInvoices = can(role, 'viewInvoices')
 
   const unpaidCount = canViewInvoices
-    ? project.invoices.filter((inv) => inv.status === 'UNPAID').length
+    ? project.invoices.filter((inv) => inv.status === 'UNPAID' || inv.status === 'PAYMENT_REPORTED').length
     : 0
   const clientViewedText = canViewClient ? timeAgoShort(project.client?.lastViewedAt) : null
   const clientInitial = canViewClient ? project.client?.name?.[0]?.toUpperCase() : undefined

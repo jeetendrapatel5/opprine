@@ -6,6 +6,8 @@ import prisma from '@/lib/prisma'
 import { can } from '@/lib/project-permissions'
 import { NotFoundError, ForbiddenError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
+import { lockWorkspace } from '@/lib/payment-connections'
+import { assertNoOpenProjectCheckout } from '@/lib/invoice-payments'
 
 export const DELETE = withActiveSubscription(async (request, { params }, { membership: activeWorkspace }) => {
   try {
@@ -44,7 +46,11 @@ export const DELETE = withActiveSubscription(async (request, { params }, { membe
     // Postgres cascades everything (File, Client, Update, Milestone,
     // Inquiry, Invoice all have onDelete: Cascade back to Project in
     // schema.prisma).
-    await prisma.project.delete({ where: { id } })
+    await prisma.$transaction(async (tx) => {
+      await lockWorkspace(tx, membership.workspaceId)
+      await assertNoOpenProjectCheckout(tx, membership.workspaceId, id)
+      await tx.project.delete({ where: { id, workspaceId: membership.workspaceId } })
+    })
 
     return NextResponse.json({ success: true })
   } catch (error) {

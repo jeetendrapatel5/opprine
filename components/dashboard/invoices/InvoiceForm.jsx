@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { Plus, Loader2, FileText, X, Eye } from 'lucide-react'
 import axios from 'axios'
+import { invoiceCurrencyOptions } from '@/lib/invoice-currencies'
 
 // Props:
 //   projectId   — string — the project this invoice belongs to
@@ -15,13 +16,14 @@ import axios from 'axios'
 //                 access, Contributor never reaches this component at all
 //                 (ProjectTabs hides the whole Invoices tab for them).
 
-export default function InvoiceForm({ projectId, milestones = [], onSuccess, canCreate = false }) {
+export default function InvoiceForm({ projectId, milestones = [], onSuccess, canCreate = false, bankCurrency }) {
+  const { defaultCurrency, currencies } = invoiceCurrencyOptions(bankCurrency)
   const [isOpen,       setIsOpen]       = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Form fields — each mirrors a field in the POST body
   const [amount,      setAmount]      = useState('')
-  const [currency,    setCurrency]    = useState('USD')
+  const [currency,    setCurrency]    = useState(defaultCurrency)
   const [dueDate,     setDueDate]     = useState('')
   const [note,        setNote]        = useState('')
   const [milestoneId, setMilestoneId] = useState('')
@@ -31,7 +33,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
 
   const reset = () => {
     setAmount('')
-    setCurrency('USD')
+    setCurrency(defaultCurrency)
     setDueDate('')
     setNote('')
     setMilestoneId('')
@@ -97,7 +99,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
   if (!isOpen) {
     return (
       <button
-        onClick={() => setIsOpen(true)}
+        onClick={() => { setCurrency(defaultCurrency); setIsOpen(true) }}
         className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold transition-colors"
       >
         <Plus className="w-4 h-4" />
@@ -152,15 +154,15 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
               onChange={(e) => setCurrency(e.target.value)}
               className="w-full text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 bg-fp-base"
             >
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-              <option value="GBP">GBP</option>
-              <option value="INR">INR</option>
-              <option value="CAD">CAD</option>
-              <option value="AUD">AUD</option>
+              {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
             </select>
           </div>
         </div>
+        {bankCurrency && currency !== bankCurrency && (
+          <p className="text-xs text-fp-text-secondary">
+            The selected invoice bank account supports {bankCurrency}. Choose {bankCurrency} to offer bank transfer.
+          </p>
+        )}
 
         {/* Due date */}
         <div>
@@ -211,15 +213,6 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
             rows={2}
             className="w-full text-sm bg-fp-base text-gray-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 resize-none"
           />
-        </div>
-
-        {/* Stripe notice — sets expectations before submitting */}
-        <div className="flex items-start gap-2 bg-fp-base rounded-xl p-3">
-          <span className="text-base leading-none mt-0.5">💳</span>
-          <p className="text-xs text-gray-600 leading-relaxed">
-            A Stripe Payment Link will be generated automatically. Your client can pay
-            directly from their portal — no account needed.
-          </p>
         </div>
 
         {/* Inline error — replaces alert() for better UX */}
