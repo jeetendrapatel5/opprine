@@ -92,7 +92,9 @@ export const POST = withActiveSubscription(async (request, { params }, { session
           fileType,
           fileSize,
           milestoneId,
-        }
+          authorId: session.user.id,
+        },
+        include: { author: { select: { id: true, name: true } } },
       })
 
       await recordActivity(tx, {

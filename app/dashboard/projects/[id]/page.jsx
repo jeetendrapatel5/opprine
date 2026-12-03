@@ -175,7 +175,10 @@ export default async function ProjectPage({ params }) {
       milestones: {
         orderBy: { order: 'asc' },
         include: {
-          milestoneUpdates: { orderBy: { createdAt: 'asc' } },
+          milestoneUpdates: {
+            orderBy: { createdAt: 'asc' },
+            include: { author: { select: { id: true, name: true } } },
+          },
           messages: { orderBy: { createdAt: 'asc' } }, // client thread — viewClientThread is true for every role, so always included
           invoices: canViewInvoices,
         },

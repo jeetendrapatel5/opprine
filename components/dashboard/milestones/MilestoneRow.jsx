@@ -497,6 +497,7 @@ export default function MilestoneRow({
                   gated. */}
               <MilestoneUpdateFeed
                 updates={localUpdates}
+                currentUserId={currentUserId}
                 messages={messages}
                 freelancerName={freelancerName}
                 clientName={clientName}

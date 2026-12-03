@@ -61,6 +61,7 @@ model User {
   // Milestones this user created. No relation name needed — Milestone
   // only has this one relation into User.
   createdMilestones Milestone[]
+  milestoneUpdates MilestoneUpdate[]
   createdClientRequests ClientRequest[]
   heldProjects Project[] @relation("ProjectHeldBy")
   decidedProjectHoldRequests ProjectHoldRequest[]
@@ -643,6 +644,9 @@ model MilestoneUpdate {
   milestoneId String
   milestone   Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
   // OnDelete: Cascade means if the milestone is deleted, all its updates are too
+
+  authorId String?
+  author   User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
 }
 
 model MilestoneMessage {
