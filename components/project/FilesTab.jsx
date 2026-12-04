@@ -126,7 +126,7 @@ export default function FilesTab({ project }) {
 
       {/* Header row */}
       <div className="flex items-center justify-between gap-3">
-        <p className="text-fp-text-tertiary text-xs">
+        <p className="min-w-0 flex-1 text-fp-text-tertiary text-xs sm:min-w-auto sm:flex-initial">
           Shared with your client through their portal.
         </p>
 
@@ -140,7 +140,7 @@ export default function FilesTab({ project }) {
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploading}
-          className="flex items-center gap-2 bg-fp-accent hover:bg-fp-accent-hover text-fp-base text-xs font-semibold px-3 py-2 rounded-lg transition-colors duration-150 disabled:opacity-50 shrink-0"
+          className="flex h-10 items-center gap-2 bg-fp-accent hover:bg-fp-accent-hover sm:h-auto text-fp-base text-xs font-semibold px-3 py-2 rounded-lg transition-colors duration-150 disabled:opacity-50 shrink-0"
         >
           {isUploading
             ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {uploadStatus || 'Uploading...'}</>
@@ -152,13 +152,18 @@ export default function FilesTab({ project }) {
       {/* File list */}
       {files.length === 0 ? (
         <div
-          className={`border border-dashed rounded-xl py-10 flex flex-col items-center gap-2 transition-colors duration-150 ${
+          className={`border border-dashed rounded-xl py-8 sm:py-10 flex flex-col items-center gap-2 transition-colors duration-150 ${
             isDragging ? 'border-fp-accent/50 bg-fp-accent-muted' : 'border-fp-border'
           }`}
         >
           <File className="w-6 h-6 text-fp-text-tertiary" />
           <p className="text-fp-text-tertiary text-xs">
-            {isDragging ? 'Drop to upload' : 'No deliverables yet. Drag files here, or click Upload.'}
+            {isDragging ? 'Drop to upload' : (
+              <>
+                <span className="sm:hidden">Tap Upload to add files.</span>
+                <span className="hidden sm:inline">No deliverables yet. Drag files here, or click Upload.</span>
+              </>
+            )}
           </p>
         </div>
       ) : (
@@ -170,7 +175,7 @@ export default function FilesTab({ project }) {
           {files.map((file, i) => (
             <div
               key={file.id}
-              className={`flex items-center gap-3 px-4 py-3 hover:bg-fp-raised transition-colors duration-150 ${
+              className={`flex items-center gap-3 px-3 py-3 hover:bg-fp-raised sm:px-4 transition-colors duration-150 ${
                 i !== files.length - 1 ? 'border-b border-fp-border' : ''
               }`}
             >
@@ -195,7 +200,7 @@ export default function FilesTab({ project }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Open or download ${file.name}`}
-                className="shrink-0 text-fp-text-tertiary hover:text-fp-accent transition-colors duration-150 p-1.5 rounded-lg hover:bg-fp-accent-muted"
+                className="shrink-0 text-fp-text-tertiary hover:text-fp-accent transition-colors duration-150 p-2.5 rounded-lg sm:p-1.5 hover:bg-fp-accent-muted"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>

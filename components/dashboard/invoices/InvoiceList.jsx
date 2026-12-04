@@ -96,26 +96,26 @@ function InvoiceRow({ invoice, onCancel, canEdit, workspaceId }) {
 
       {/* Top row — number + status + amount */}
       <div className="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1 sm:min-w-auto sm:flex-initial">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <p className="text-sm font-bold text-gray-400">{invoice.number}</p>
-            <span className={`text-[13px] bg-transparent font-bold px-2 py-0.5 rounded-full ${status.className}`}>
+            <span className={`whitespace-nowrap text-xs bg-transparent font-bold px-2 py-0.5 rounded-full sm:whitespace-normal sm:text-[13px] sm:leading-normal ${status.className}`}>
               {status.label}
             </span>
           </div>
           {invoice.bankTransferReference && (
-            <p className="mt-0.5 text-xs text-fp-text-secondary">Reference {invoice.bankTransferReference}</p>
+            <p className="mt-0.5 break-words text-xs text-fp-text-secondary sm:wrap-normal">Reference {invoice.bankTransferReference}</p>
           )}
           {invoice.milestone && (
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="break-words text-xs text-gray-400 mt-0.5 sm:wrap-normal">
               For: {invoice.milestone.title}
             </p>
           )}
           {invoice.note && (
-            <p className="text-xs text-gray-500 mt-1">&quot;{invoice.note}&quot;</p>
+            <p className="break-words text-xs text-gray-500 mt-1 sm:wrap-normal">&quot;{invoice.note}&quot;</p>
           )}
         </div>
-        <p className="text-base font-bold text-gray-400 shrink-0">
+        <p className="text-base font-bold text-gray-400 shrink-0 tabular-nums sm:normal-nums">
           {formatCurrency(invoice.amount, invoice.currency)}
         </p>
       </div>
@@ -137,7 +137,7 @@ function InvoiceRow({ invoice, onCancel, canEdit, workspaceId }) {
 
         {/* Actions — only shown for UNPAID invoices */}
         {invoice.status === 'UNPAID' && (
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
 
             {/* Copy payment link — unchanged, available regardless of
                 canEdit. This is a read action: it copies a link that
@@ -147,7 +147,7 @@ function InvoiceRow({ invoice, onCancel, canEdit, workspaceId }) {
             {(invoice.stripePaymentLinkUrl || invoice.paymentUrl) && (
               <button
                 onClick={copyPaymentLink}
-                className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-indigo-600 transition-colors"
+                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fp-border text-xs font-medium sm:h-auto sm:flex-none sm:justify-start sm:rounded-none sm:border-0 text-gray-500 hover:text-indigo-600 transition-colors"
                 title="Copy payment link"
               >
                 {copied
@@ -163,7 +163,7 @@ function InvoiceRow({ invoice, onCancel, canEdit, workspaceId }) {
                 href={invoice.stripePaymentLinkUrl ?? invoice.paymentUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-indigo-600 transition-colors"
+                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fp-border text-xs font-medium sm:h-auto sm:flex-none sm:justify-start sm:rounded-none sm:border-0 text-gray-500 hover:text-indigo-600 transition-colors"
                 title="Open payment page"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -179,7 +179,7 @@ function InvoiceRow({ invoice, onCancel, canEdit, workspaceId }) {
               <button
                 onClick={handleCancel}
                 disabled={isCancelling}
-                className="flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-red-500 transition-colors"
+                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fp-border text-xs font-medium sm:h-auto sm:flex-none sm:justify-start sm:rounded-none sm:border-0 text-gray-400 hover:text-red-500 transition-colors"
                 title="Cancel this invoice"
               >
                 {isCancelling

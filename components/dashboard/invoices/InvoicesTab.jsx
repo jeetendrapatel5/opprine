@@ -96,7 +96,7 @@ export default function InvoicesTab({ project, permissions = DEFAULT_PERMISSIONS
       {/* Header row — "Invoices" itself isn't repeated here, the tab bar
           right above this already says it; this row is left for the
           subtitle, live status summary, and the New Invoice button. */}
-      <div className="flex flex-row items-center justify-between gap-4 flex-wrap">
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
         <div>
           <p className="text-xs text-fp-text-tertiary">
             Payment links are generated automatically via Stripe.

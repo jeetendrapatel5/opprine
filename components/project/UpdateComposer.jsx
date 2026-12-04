@@ -20,13 +20,13 @@ function StatusOption({ value, style, isActive, register }) {
     <label className="cursor-pointer">
       <input type="radio" value={value} {...register('status')} className="peer sr-only" />
       <span
-        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-fp-accent/50 ${
+        className={`inline-flex items-center gap-1.5 rounded-md w-full justify-center whitespace-nowrap px-2 py-2 text-xs sm:w-auto sm:whitespace-normal sm:px-2.5 sm:py-1 font-medium transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-fp-accent/50 ${
           isActive
             ? `${style.bg} ${style.text}`
             : 'text-fp-text-tertiary hover:bg-fp-border/50 hover:text-fp-text-secondary'
         }`}
       >
-        <Icon className="h-3 w-3" aria-hidden="true" />
+        <Icon className="hidden h-3 w-3 sm:block" aria-hidden="true" />
         {style.label}
       </span>
     </label>
@@ -94,10 +94,10 @@ export default function UpdateComposer({ projectId, onPosted }) {
           rows={3}
           aria-invalid={Boolean(errors.text)}
           placeholder="What's the latest on this project?"
-          className="block min-h-[84px] w-full resize-y bg-transparent px-3.5 pt-3 text-sm leading-relaxed text-fp-text-primary outline-none placeholder:text-fp-text-tertiary"
+          className="block min-h-[84px] w-full resize-y bg-transparent px-3.5 pt-3 text-base leading-relaxed sm:text-sm text-fp-text-primary outline-none placeholder:text-fp-text-tertiary"
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
-          <div role="radiogroup" aria-label="Update status" className="flex flex-wrap gap-1">
+          <div role="radiogroup" aria-label="Update status" className="grid w-full grid-cols-3 gap-1 sm:flex sm:w-auto sm:flex-wrap">
             {Object.entries(UPDATE_STATUS).map(([key, style]) => (
               <StatusOption
                 key={key}
@@ -108,12 +108,12 @@ export default function UpdateComposer({ projectId, onPosted }) {
               />
             ))}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-3 sm:w-auto">
             <span className="hidden text-[11px] text-fp-text-tertiary sm:inline">⌘/Ctrl + Enter</span>
             <button
               type="submit"
               disabled={isLoading}
-              className="flex items-center gap-1.5 rounded-md bg-fp-accent px-3 py-1.5 text-xs font-semibold text-fp-base transition-colors duration-150 hover:bg-fp-accent-hover disabled:opacity-50"
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-md bg-fp-accent sm:h-auto sm:w-auto sm:justify-start px-3 py-1.5 text-xs font-semibold text-fp-base transition-colors duration-150 hover:bg-fp-accent-hover disabled:opacity-50"
             >
               {isLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

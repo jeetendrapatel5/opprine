@@ -100,7 +100,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
     return (
       <button
         onClick={() => { setCurrency(defaultCurrency); setIsOpen(true) }}
-        className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold transition-colors"
+        className="flex h-11 w-full items-center justify-center gap-2 bg-indigo-600 sm:h-auto sm:w-auto sm:justify-start hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-sm font-bold transition-colors"
       >
         <Plus className="w-4 h-4" />
         New Invoice
@@ -110,7 +110,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
 
   // Expanded state — the full form
   return (
-    <div className="bg-fp-surface border border-fp-border text-gray-600 rounded-2xl p-5 shadow-sm">
+    <div className="w-full bg-fp-surface border border-fp-border text-gray-600 rounded-2xl p-4 shadow-sm sm:w-auto sm:p-5">
       {/* Form header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
@@ -120,7 +120,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
         <button
           type="button"
           onClick={reset}
-          className="text-gray-400 hover:text-gray-600 transition-colors"
+          className="p-2 -m-2 text-gray-400 hover:text-gray-600 transition-colors sm:p-0 sm:m-0"
         >
           <X className="w-4 h-4" />
         </button>
@@ -130,7 +130,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
 
         {/* Amount + Currency — side by side */}
         <div className="flex gap-3">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1 sm:min-w-auto">
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">
               Amount <span className="text-red-400">*</span>
             </label>
@@ -141,18 +141,18 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
               placeholder="2500"
               min="0"
               step="0.01"
-              className="w-full text-gray-500 text-sm rounded-xl bg-fp-base px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300"
+              className="w-full text-gray-500 text-base sm:text-sm rounded-xl bg-fp-base px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300"
               required
             />
           </div>
-          <div className="w-28">
+          <div className="w-24 sm:w-28">
             <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">
               Currency
             </label>
             <select
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              className="w-full text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 bg-fp-base"
+              className="w-full text-base sm:text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 bg-fp-base"
             >
               {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
             </select>
@@ -173,7 +173,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
             type="date"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
-            className="w-full bg-fp-base text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300"
+            className="w-full min-w-0 max-w-full bg-fp-base text-base sm:text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300"
           />
         </div>
 
@@ -186,7 +186,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
             <select
               value={milestoneId}
               onChange={(e) => setMilestoneId(e.target.value)}
-              className="w-full text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 bg-fp-base"
+              className="w-full text-base sm:text-sm rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 bg-fp-base"
             >
               <option value="">General project invoice</option>
               {milestones.map((m) => (
@@ -211,7 +211,7 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
             onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. This covers the first phase of development as agreed."
             rows={2}
-            className="w-full text-sm bg-fp-base text-gray-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 resize-none"
+            className="w-full text-base sm:text-sm bg-fp-base text-gray-500 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 resize-none"
           />
         </div>
 
@@ -223,18 +223,18 @@ export default function InvoiceForm({ projectId, milestones = [], onSuccess, can
         )}
 
         {/* Actions */}
-        <div className="flex gap-3 pt-1">
+        <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:gap-3">
           <button
             type="button"
             onClick={reset}
-            className="flex-1 bg-fp-base text-gray-600 text-sm font-medium py-2.5 rounded-xl hover:bg-gray-50 transition-colors"
+            className="h-11 bg-fp-base text-gray-600 sm:h-auto sm:flex-1 text-sm font-medium py-2.5 rounded-xl hover:bg-gray-50 transition-colors"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isSubmitting || !amount}
-            className="flex-1 flex items-center justify-center gap-2 bg-blue-500 hover:bg-blue-400 text-white text-sm font-bold py-2.5 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex h-11 items-center justify-center gap-2 bg-blue-500 sm:h-auto sm:flex-1 hover:bg-blue-400 text-white text-sm font-bold py-2.5 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSubmitting
               ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating...</>

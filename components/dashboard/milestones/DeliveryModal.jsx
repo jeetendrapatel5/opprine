@@ -163,7 +163,7 @@ export default function DeliveryModal({ milestone, fileOptions = [], onSuccess, 
   // ── Shared input class ─────────────────────────────────────────────────────
   const inputClass = `
     w-full bg-fp-base border border-fp-border text-fp-text-primary
-    text-sm rounded-lg px-3 py-2.5
+    text-base sm:text-sm rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5
     placeholder:text-fp-text-tertiary
     focus:outline-none focus:ring-2 focus:ring-fp-accent/30 focus:border-fp-accent/50
     transition-colors duration-150
@@ -171,32 +171,33 @@ export default function DeliveryModal({ milestone, fileOptions = [], onSuccess, 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm"
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <div className="
         bg-fp-raised border border-fp-border rounded-xl shadow-2xl
-        w-full max-w-xl max-h-[90vh] overflow-y-auto
+        w-full max-w-sm max-h-[min(85dvh,36rem)] sm:max-w-xl sm:max-h-[90vh] overflow-y-auto
       ">
 
         {/* ── Sticky header ── */}
         <div className="
-          flex items-center justify-between px-5 py-4
+          flex items-center justify-between px-3 py-2 sm:px-5 sm:py-4
           border-b border-fp-border bg-fp-raised sticky top-0 z-90
         ">
-          <div>
+          <div className="min-w-0 sm:min-w-auto">
             <h2 className="text-fp-text-primary text-sm font-semibold">
               Send for Client Review
             </h2>
-            <p className="text-fp-text-tertiary text-xs mt-0.5">
+            <p className="text-fp-text-tertiary text-xs mt-0.5 line-clamp-2 wrap-anywhere sm:line-clamp-none sm:wrap-normal">
               &quot;{milestone.title}&quot;
             </p>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close review form"
             className="
               text-fp-text-tertiary hover:text-fp-text-primary
-              p-1.5 rounded-lg hover:bg-fp-surface
+              shrink-0 grid size-9 place-items-center sm:block sm:size-auto sm:shrink sm:p-1.5 rounded-lg hover:bg-fp-surface
               transition-colors duration-150
             "
           >
@@ -205,7 +206,7 @@ export default function DeliveryModal({ milestone, fileOptions = [], onSuccess, 
         </div>
 
         {/* ── Form ── */}
-        <form onSubmit={handleSubmit} className="px-5 py-5 space-y-5">
+        <form onSubmit={handleSubmit} className="px-3 pt-3 pb-0 space-y-3 sm:px-5 sm:py-5 sm:space-y-5">
 
           {/* Headline */}
           <div>
@@ -337,7 +338,7 @@ export default function DeliveryModal({ milestone, fileOptions = [], onSuccess, 
                       className="accent-fp-accent"
                     />
                     <span className="
-                      text-sm text-fp-text-secondary truncate max-w-[280px]
+                      min-w-0 sm:min-w-auto text-sm text-fp-text-secondary truncate max-w-[280px]
                       group-hover:text-fp-accent transition-colors duration-150
                     ">
                       {f.fileName}
@@ -589,13 +590,13 @@ export default function DeliveryModal({ milestone, fileOptions = [], onSuccess, 
           {/* ── End Decision Notes ── */}
 
           {/* Actions */}
-          <div className="flex gap-3 pt-1">
+          <div className="sticky bottom-0 z-10 flex gap-2 bg-fp-raised py-2 sm:static sm:gap-3 sm:bg-transparent sm:pt-1 sm:pb-0">
             <button
               type="button"
               onClick={onClose}
               className="
                 flex-1 border border-fp-border text-fp-text-secondary
-                text-sm font-medium py-2.5 rounded-lg
+                min-h-10 sm:min-h-0 text-sm font-medium py-2 sm:py-2.5 rounded-lg
                 hover:bg-fp-surface hover:text-fp-text-primary
                 transition-colors duration-150
               "
@@ -608,7 +609,7 @@ export default function DeliveryModal({ milestone, fileOptions = [], onSuccess, 
               className="
                 flex-1 flex items-center justify-center gap-2
                 bg-fp-accent hover:bg-fp-accent-hover text-fp-base
-                text-sm font-bold py-2.5 rounded-lg
+                min-h-10 sm:min-h-0 text-sm font-bold py-2 sm:py-2.5 rounded-lg
                 transition-colors duration-150 disabled:opacity-50
               "
             >

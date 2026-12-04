@@ -36,10 +36,10 @@ function StatusIcon({ status }) {
 }
 
 function SmallStatusIcon({ status }) {
-  if (status === 'COMPLETED')   return <CheckCircle2     className="w-3.5 h-3.5" />
-  if (status === 'IN_PROGRESS') return <ArrowRightCircle className="w-3.5 h-3.5" />
-  if (status === 'IN_REVIEW')   return <Eye              className="w-3.5 h-3.5" />
-  return <CircleDashed className="w-3.5 h-3.5" />
+  if (status === 'COMPLETED')   return <CheckCircle2     className="hidden sm:block w-3.5 h-3.5" />
+  if (status === 'IN_PROGRESS') return <ArrowRightCircle className="hidden sm:block w-3.5 h-3.5" />
+  if (status === 'IN_REVIEW')   return <Eye              className="hidden sm:block w-3.5 h-3.5" />
+  return <CircleDashed className="hidden sm:block w-3.5 h-3.5" />
 }
 
 function toDateInputValue(date) {
@@ -187,7 +187,7 @@ export default function MilestoneRow({
 
         {/* ── Collapsed row ── */}
         <div className={`
-          flex items-center gap-2.5 px-3 py-2 bg-fp-raised group
+          flex min-h-11 items-center gap-1 px-2 py-2 sm:min-h-0 sm:gap-2.5 sm:px-3 sm:py-2 bg-fp-raised group
           ${isOpen ? 'border-b border-fp-border' : ''}
         `}>
 
@@ -199,7 +199,7 @@ export default function MilestoneRow({
             longer invites an action that won't do anything).
           */}
           <div className={`shrink-0 touch-none ${draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-default opacity-40'}`}>
-            <GripVertical className="w-4 h-4 text-fp-text-tertiary" />
+            <GripVertical className="size-3 sm:size-4 text-fp-text-tertiary" />
           </div>
 
           {/* Status icon — CHANGED: only clickable-to-advance when
@@ -229,12 +229,14 @@ export default function MilestoneRow({
               every role that reaches this component at all. */}
           <button
             onClick={() => setIsOpen(v => !v)}
-            className="flex-1 text-left flex items-center gap-2 min-w-0"
+            aria-expanded={isOpen}
+            className="flex-1 min-w-0 self-stretch sm:self-auto text-left flex items-center gap-1 sm:gap-2 cursor-pointer sm:cursor-auto"
           >
             <span className={`
-              text-sm font-medium truncate leading-snug
+              flex-1 min-w-0 line-clamp-2 wrap-anywhere sm:flex-initial sm:block sm:truncate sm:wrap-normal
+              text-sm font-medium leading-snug
               ${milestone.status === 'COMPLETED'
-                ? 'line-through text-fp-text-tertiary'
+                ? 'line-through text-fp-text-secondary'
                 : 'text-fp-text-primary'
               }
             `}>
@@ -243,7 +245,7 @@ export default function MilestoneRow({
 
             {dueDateDisplay && milestone.status !== 'COMPLETED' && (
               <span className={`
-                shrink-0 flex items-center gap-1
+                shrink-0 hidden sm:flex items-center gap-1
                 text-[10px] font-semibold px-1.5 py-0.5 rounded-full
                 ${!onHold && dueDateDisplay.isOverdue
                   ? 'bg-fp-danger/10 text-fp-danger'
@@ -259,25 +261,25 @@ export default function MilestoneRow({
 
             {totalItems > 0 && (
               <span className="
-                shrink-0 flex items-center gap-1
-                text-[10px] font-bold text-fp-accent bg-fp-accent-muted
-                px-1.5 py-0.5 rounded-full
+                shrink-0 flex items-center gap-0.5 sm:gap-1
+                text-[9px] sm:text-[10px] font-bold text-fp-accent bg-fp-accent-muted
+                px-1 sm:px-1.5 py-0.5 rounded-full
               ">
-                <MessageSquare className="w-2.5 h-2.5" />
+                <MessageSquare className="size-2 sm:size-2.5" />
                 {totalItems}
               </span>
             )}
 
-            <span className="ml-auto cursor-pointer shrink-0 flex items-center gap-2">
+            <span className="contents sm:flex ml-auto cursor-pointer shrink-0 items-center gap-2">
               {hasUnresolved && (
                 <span
-                  className="w-1.5 h-1.5 rounded-full bg-fp-danger animate-pulse"
+                  className="size-1 shrink-0 sm:size-1.5 sm:shrink rounded-full bg-fp-danger animate-pulse"
                   title="Client feedback waiting"
                 />
               )}
               {isOpen
-                ? <ChevronDown  className="w-3.5 h-3.5 text-fp-text-tertiary" />
-                : <ChevronRight className="w-3.5 h-3.5 text-fp-text-tertiary" />
+                ? <ChevronDown  className="hidden sm:block w-3.5 h-3.5 text-fp-text-tertiary" />
+                : <ChevronRight className="hidden sm:block w-3.5 h-3.5 text-fp-text-tertiary" />
               }
             </span>
           </button>
@@ -290,15 +292,23 @@ export default function MilestoneRow({
           {canChangeStatus && milestone.status === 'IN_PROGRESS' && (
             <button
               onClick={() => setIsDeliveryOpen(true)}
+              aria-label="Send for review"
+              title="Send for review"
               className="
-                shrink-0 flex items-center gap-1.5
-                bg-fp-accent hover:bg-fp-accent-hover text-fp-base
-                text-[10px] font-bold uppercase tracking-wider
-                px-2.5 py-1.5 rounded-lg transition-colors duration-150 cursor-pointer
+                flex size-10 shrink-0 items-center justify-center gap-1.5
+                rounded-lg bg-transparent sm:border sm:border-fp-accent-hover/8 sm:bg-fp-accent-muted
+                text-xs font-medium leading-none tracking-wide whitespace-nowrap text-fp-accent
+                cursor-pointer sm:h-9 sm:w-auto sm:px-3.5
+                transition-[background-color,color,box-shadow,translate] duration-150
+                hover:bg-transparent hover:text-fp-accent-hover active:bg-transparent
+                sm:hover:bg-fp-accent/20 sm:active:bg-fp-base
+                sm:motion-safe:hover:-translate-y-px sm:motion-safe:active:translate-y-0 motion-reduce:transition-none
+                focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fp-accent
+                focus-visible:ring-offset-2 focus-visible:ring-offset-fp-raised
               "
             >
-              <Send className="w-3.5 h-3.5" />
-              Send for Review
+              <Send className="size-3.5 shrink-0" />
+              <span className="hidden sm:inline">Send for Review</span>
             </button>
           )}
 
@@ -314,9 +324,10 @@ export default function MilestoneRow({
                 disabled={isUpdating || milestone.status === 'COMPLETED'}
                 onClick={() => onStatusChange(milestone.id, milestone.status)}
                 className={`
-                  shrink-0 flex items-center gap-1.5
-                  text-[10px] font-bold uppercase tracking-wider
-                  px-2.5 py-1.5 rounded-lg bg-transparent transition-all duration-150
+                  shrink-0 whitespace-nowrap sm:whitespace-normal flex items-center sm:gap-1.5
+                  text-[10px] font-bold sm:uppercase tracking-normal sm:tracking-wider
+                  px-1.5 py-0.5 rounded-full sm:px-2.5 sm:py-1.5 sm:rounded-lg
+                  bg-transparent transition-all duration-150
                   disabled:cursor-not-allowed
                   ${statusBadgeStyles[milestone.status]}
                   ${milestone.status === 'IN_REVIEW' ? 'animate-pulse' : ''}
@@ -331,9 +342,9 @@ export default function MilestoneRow({
             ) : (
               <span
                 className={`
-                  shrink-0 flex items-center gap-1.5
-                  text-[10px] font-bold uppercase tracking-wider
-                  px-2.5 py-1.5 rounded-lg
+                  shrink-0 whitespace-nowrap sm:whitespace-normal flex items-center sm:gap-1.5
+                  text-[10px] font-bold sm:uppercase tracking-normal sm:tracking-wider
+                  px-1.5 py-0.5 rounded-full sm:px-2.5 sm:py-1.5 sm:rounded-lg
                   ${statusBadgeStyles[milestone.status]}
                 `}
               >
@@ -358,13 +369,13 @@ export default function MilestoneRow({
               className="
                 opacity-0 group-hover:opacity-100 transition-opacity duration-150
                 text-fp-text-tertiary hover:text-fp-danger
-                p-1 rounded shrink-0 cursor-pointer
+                p-0.5 sm:p-1 rounded shrink-0 cursor-pointer
               "
               title="Delete milestone"
             >
               {isDeleting
-                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                : <Trash2  className="w-3.5 h-3.5" />
+                ? <Loader2 className="size-3 sm:size-3.5 animate-spin" />
+                : <Trash2  className="size-3 sm:size-3.5" />
               }
             </button>
           )}
