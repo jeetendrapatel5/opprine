@@ -636,10 +636,11 @@ model MilestoneUpdate {
   id        String   @id @default(cuid())
   note      String   @db.Text // The freelancer's written note
   fileUrl   String? // Cloudinary URL — null if no file attached
-  fileName  String? // Original filename shown to client
+  fileName  String? // Original filename
   fileType  String? // MIME type e.g. "image/png", "application/pdf"
   fileSize  Int? // Bytes — shown as "1.2 MB" in UI
   createdAt DateTime @default(now())
+  visibility ActivityVisibility @default(INTERNAL)
 
   milestoneId String
   milestone   Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)

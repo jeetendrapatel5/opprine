@@ -47,6 +47,13 @@ export default async function PortalPage({ params, searchParams }) {
           milestones: {
             orderBy: { order: 'asc' },
             omit: { createdByUserId: true },
+            include: {
+              milestoneUpdates: {
+                where: { visibility: 'CLIENT' },
+                orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                select: { id: true, note: true, createdAt: true, fileUrl: true, fileName: true, fileSize: true },
+              },
+            },
           },
           invoices: {
             orderBy: { createdAt: 'desc' },
@@ -135,7 +142,6 @@ export default async function PortalPage({ params, searchParams }) {
     }),
   ])
 
-  // Staff work notes and attachments are separate from the shared delivery.
   const { milestones } = project
 
   const progress = getProjectProgress(milestones)

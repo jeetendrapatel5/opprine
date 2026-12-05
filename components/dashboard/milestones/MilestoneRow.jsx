@@ -526,6 +526,7 @@ export default function MilestoneRow({
               </p>
               <MilestoneUpdateForm
                 milestoneId={milestone.id}
+                canShareWithClient={permissions.canPostToClientThread}
                 onSuccess={handleNewUpdate}
               />
             </div>

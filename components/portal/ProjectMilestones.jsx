@@ -13,7 +13,7 @@ import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import {
-  Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, Download,
+  Check, CheckCheck, CheckCircle2, ChevronDown, Download,
   ExternalLink, ListChecks, Paperclip, X, XCircle,
 } from 'lucide-react'
 import { formatDate, formatSize } from '@/components/dashboard/requests/request-format'
@@ -257,16 +257,13 @@ function DeliveryCard({ milestone, token, onHold }) {
   const router = useRouter()
   const checklistId = useId()
   const reasonId = useId()
-  const workLogId = useId()
 
   const [checkedItems, setCheckedItems] = useState(new Set())
-  const [isWorkLogOpen, setIsWorkLogOpen] = useState(false)
   const [isRejecting, setIsRejecting] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
   const checklist = milestone.deliveryChecklist ?? []
-  const workLog = milestone.milestoneUpdates ?? []
 
   // Prisma returns null for older milestones; always work with an array.
   const annotations = Array.isArray(milestone.deliveryAnnotations) ? milestone.deliveryAnnotations : []
@@ -430,56 +427,48 @@ function DeliveryCard({ milestone, token, onHold }) {
           )}
         </div>}
 
-        {workLog.length > 0 && (
-          <div className="mt-5 border-t border-fp-portal-border pt-4">
-            <button
-              type="button"
-              aria-expanded={isWorkLogOpen}
-              aria-controls={workLogId}
-              onClick={() => setIsWorkLogOpen((open) => !open)}
-              className={`flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-semibold text-fp-portal-text-secondary transition-colors hover:text-fp-portal-text-primary ${focusRing}`}
-            >
-              {isWorkLogOpen ? (
-                <ChevronUp className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              )}
-              {isWorkLogOpen ? 'Hide' : 'View'} work log ({workLog.length} {workLog.length === 1 ? 'entry' : 'entries'})
-            </button>
-
-            {isWorkLogOpen && (
-              <ul id={workLogId} className="mt-3 space-y-3">
-                {workLog.map((entry) => (
-                  <li key={entry.id} className="flex gap-3">
-                    <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-fp-portal-accent/50" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm leading-relaxed text-fp-portal-text-secondary">{entry.note}</p>
-                      {entry.fileUrl && (
-                        <a
-                          href={entry.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded text-xs font-medium text-fp-portal-accent-strong hover:underline ${focusRing}`}
-                        >
-                          <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{entry.fileName}</span>
-                          {entry.fileSize && <span className="shrink-0 text-fp-portal-text-muted">{formatSize(entry.fileSize)}</span>}
-                        </a>
-                      )}
-                      <p className="mt-1 text-xs text-fp-portal-text-muted">{timeAgo(entry.createdAt)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
       </div>
     </div>
   )
 }
 
 // ── Timeline ──────────────────────────────────────────────────────────────────
+
+function SharedMilestoneUpdates({ updates }) {
+  if (!updates?.length) return null
+
+  return (
+    <details className="group mt-2">
+      <summary className={`flex min-h-9 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-semibold text-fp-portal-text-secondary hover:text-fp-portal-text-primary [&::-webkit-details-marker]:hidden ${focusRing}`}>
+        <ChevronDown className="h-4 w-4 group-open:rotate-180" aria-hidden="true" />
+        Updates ({updates.length})
+      </summary>
+      <ul className="mt-2 space-y-3">
+        {updates.map((entry) => (
+          <li key={entry.id} className="flex gap-3">
+            <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-fp-portal-accent/50" />
+            <div className="min-w-0 flex-1">
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fp-portal-text-secondary">{entry.note}</p>
+              {entry.fileUrl && (
+                <a
+                  href={entry.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded text-xs font-medium text-fp-portal-accent-strong hover:underline ${focusRing}`}
+                >
+                  <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{entry.fileName}</span>
+                  {entry.fileSize > 0 && <span className="shrink-0 text-fp-portal-text-muted">{formatSize(entry.fileSize)}</span>}
+                </a>
+              )}
+              <p className="mt-1 text-xs text-fp-portal-text-muted">{timeAgo(entry.createdAt)}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
 
 function MilestoneSummary({ milestone, onHold }) {
   const { status } = milestone
@@ -538,6 +527,7 @@ export default function ProjectMilestones({ milestones, token, onHold = false })
                 ) : (
                   <MilestoneSummary milestone={milestone} onHold={onHold} />
                 )}
+                <SharedMilestoneUpdates updates={milestone.milestoneUpdates} />
               </div>
             </li>
           ))}
