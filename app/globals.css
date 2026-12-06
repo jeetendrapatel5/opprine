@@ -311,3 +311,38 @@
     animation-delay: calc(var(--i, 0) * 50ms);
   }
 }
+
+/* Thin scrollbars for contained panes and file strips. */
+.fp-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-fp-border) transparent;
+}
+
+.fp-scroll:hover {
+  scrollbar-color: var(--color-fp-text-tertiary) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  .fp-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .fp-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .fp-scroll::-webkit-scrollbar-thumb {
+    background: var(--color-fp-border);
+    border-radius: 9999px;
+  }
+
+  .fp-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--color-fp-text-tertiary);
+  }
+
+  .fp-scroll::-webkit-scrollbar-button {
+    display: none;
+  }
+}
