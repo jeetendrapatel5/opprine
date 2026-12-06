@@ -5,11 +5,17 @@ import { Bell } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import NotificationDropdown from './NotificationDropdown'
 import type { NotificationData } from './types'
+import { NOTIFICATIONS_CHANGED, NOTIFICATION_TYPES } from '@/lib/notifications/constants'
 
 const POLL_INTERVAL_MS = 60_000
 
 function accessEnded(response: Response) {
   return response.status === 401 || response.status === 402
+}
+
+function opensClientAnswer(notification: NotificationData) {
+  return notification.type === NOTIFICATION_TYPES.CLIENT_REQUEST_SUBMITTED && notification.projectId
+    && typeof notification.metadata?.requestId === 'string' && notification.metadata.requestId.length > 0
 }
 
 type NotificationsResponse = {
@@ -115,11 +121,13 @@ export default function NotificationBell() {
     }
 
     void fetchLatest()
+    window.addEventListener(NOTIFICATIONS_CHANGED, fetchLatest)
     const intervalId = window.setInterval(() => {
       void fetchLatest()
     }, POLL_INTERVAL_MS)
 
     return () => {
+      window.removeEventListener(NOTIFICATIONS_CHANGED, fetchLatest)
       window.clearInterval(intervalId)
       latestControllerRef.current?.abort()
       moreControllerRef.current?.abort()
@@ -128,6 +136,10 @@ export default function NotificationBell() {
 
   const markAsRead = useCallback((id: string) => {
     const notification = notifications.find((item) => item.id === id)
+    if (notification && opensClientAnswer(notification)) {
+      setOpen(false)
+      return
+    }
     if (!notification || notification.read) return
 
     setNotifications((current) =>
@@ -160,17 +172,17 @@ export default function NotificationBell() {
     setOpen(nextOpen)
     if (!nextOpen) return
 
-    const unreadIds = notifications.filter((item) => !item.read).map((item) => item.id)
-    if (unreadIds.length === 0) return
+    const unreadIds = new Set(notifications.filter((item) => !item.read && !opensClientAnswer(item)).map((item) => item.id))
+    if (unreadIds.size === 0) return
 
     const readAt = new Date().toISOString()
     setNotifications((current) =>
-      current.map((item) => (item.read ? item : { ...item, read: true, readAt }))
+      current.map((item) => (unreadIds.has(item.id) ? { ...item, read: true, readAt } : item))
     )
-    setUnreadCount(0)
+    setUnreadCount((current) => Math.max(0, current - unreadIds.size))
 
     Promise.all(
-      unreadIds.map((id) =>
+      Array.from(unreadIds, (id) =>
         fetch(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' })
       )
     ).catch((err) => console.error('Failed to auto-mark notifications as read', err))

@@ -28,6 +28,7 @@ import RecentActivityPanel from '@/components/project/RecentActivityPanel'
 import ProjectMembersPanel from '@/components/ProjectMembersPanel'
 import ProjectMembersPrefetch from '@/components/ProjectMembersPrefetch'
 import ClientRequestsPanel from '@/components/dashboard/requests/ClientRequestsPanel'
+import UnseenClientRequestBadge from '@/components/dashboard/requests/UnseenClientRequestBadge'
 import ProjectAccessRestricted from '@/components/ProjectAccessRestricted'
 import ProjectSidebar from '@/components/project/ProjectSidebar'
 import ProjectInfoPanel from '@/components/project/ProjectInfoPanel'
@@ -309,6 +310,7 @@ export default async function ProjectPage({ params }) {
   // here simply show no value.
   const panelMeta = {
     activity: { text: String(project.updates.length) },
+    requests: permissions.canViewClientRequests ? { badge: <UnseenClientRequestBadge projectId={project.id} /> } : undefined,
     github: project.githubRepoName ? { text: 'Linked', dot: true } : { text: 'Not linked' },
   }
 
@@ -499,7 +501,7 @@ export default async function ProjectPage({ params }) {
           panelId="requests"
           title="Client requests"
           description="Ask your client for answers or approvals, and see what is blocking the project."
-          className="sm:max-w-2xl"
+          className="max-w-none rounded-none sm:max-w-4xl sm:rounded-xl"
         >
           <ClientRequestsPanel
             projectId={project.id}

@@ -14,7 +14,7 @@
 //   panels    The panels this viewer may open, already filtered by the page
 //             (lib/project-panels.js -> visibleProjectPanels).
 //   panelMeta Optional small value per panel id, e.g. { activity: { text: '14' } }.
-//             Shape: { text: string, dot?: boolean }.
+//             Shape: { text?: string, dot?: boolean, badge?: ReactNode }.
 //   story     null (hide the row) or { href, enabled }.
 
 import Link from 'next/link'
@@ -111,12 +111,13 @@ function RowBody({ icon: Icon, label, meta }) {
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-fp-text-primary font-[roboto]">
         {label}
       </span>
-      {meta && (
-        <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-fp-text-secondary">
+      {meta?.text && (
+        <span className="flex shrink-0 items-center gap-1.5 text-right text-xs tabular-nums text-fp-text-secondary">
           {meta.dot && <StatusDot active />}
           {meta.text}
         </span>
       )}
+      {meta?.badge}
       <ChevronRight
         className="h-4 w-4 shrink-0 text-fp-text-tertiary transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
         aria-hidden="true"

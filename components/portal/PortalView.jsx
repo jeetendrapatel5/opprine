@@ -263,7 +263,14 @@ export default function PortalView({
       ),
     requests:
       requests.length > 0 ? (
-        <ClientRequests requests={requests} blocked={requestData.blocked} token={token} onHold={onHold} />
+        <ClientRequests
+          requests={requests}
+          blocked={requestData.blocked}
+          token={token}
+          onHold={onHold}
+          uploadLimitBytes={requestData.uploadLimitBytes}
+          fileAccept={requestData.fileAccept}
+        />
       ) : (
         <ScreenEmpty icon={ClipboardList} title="Nothing needed from you" description="Requests from your developer will show up here." />
       ),

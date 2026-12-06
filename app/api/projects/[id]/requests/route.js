@@ -22,13 +22,16 @@ import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
 import { handleApiError } from '@/lib/http-errors'
 import { readJsonBody } from '@/lib/client-request-validation'
-import { createClientRequests, listProjectRequests } from '@/lib/client-requests'
+import { countUnseenProjectRequests, createClientRequests, listProjectRequests } from '@/lib/client-requests'
 
-export const GET = withActiveSubscription(async (_request, { params }, { session }) => {
+export const GET = withActiveSubscription(async (request, { params }, { session, membership }) => {
   try {
     const { id: projectId } = await params
-    const data = await listProjectRequests({ userId: session.user.id, projectId })
-    return NextResponse.json(data)
+    const scope = { userId: session.user.id, workspaceId: membership.workspaceId, projectId }
+    const data = request.nextUrl.searchParams.get('view') === 'unseen'
+      ? { unseenCount: await countUnseenProjectRequests(scope) }
+      : await listProjectRequests({ ...scope, requestId: request.nextUrl.searchParams.get('request') })
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     return handleApiError(error)
   }

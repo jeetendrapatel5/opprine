@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { NotificationData } from './types'
+import { clientRequestHref } from '@/lib/notifications/constants'
 
 const ICONS: Record<string, LucideIcon> = {
   CircleCheck,
@@ -62,11 +63,12 @@ function buildHref(n: NotificationData): string | null {
       return n.projectId ? `/dashboard/projects/${n.projectId}?milestone=${n.metadata?.milestoneId ?? ''}` : null
     case 'WORKSPACE_INVITE':
       return n.metadata?.inviteToken ? `/invite/${n.metadata.inviteToken}` : null
+    case 'CLIENT_REQUEST_SUBMITTED':
+      return clientRequestHref(n.projectId, n.metadata?.requestId)
     case 'PROJECT_ASSIGNED':
     case 'TASK_COMPLETED':
     case 'PROJECT_UPDATE_POSTED':
     case 'PROJECT_FILE_UPLOADED':
-    case 'CLIENT_REQUEST_SUBMITTED':
     case 'PROJECT_HELD':
     case 'PROJECT_RESUMED':
     case 'PROJECT_HOLD_REQUESTED':

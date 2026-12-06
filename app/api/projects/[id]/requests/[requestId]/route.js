@@ -23,12 +23,13 @@ import { handleApiError } from '@/lib/http-errors'
 import { readJsonBody } from '@/lib/client-request-validation'
 import { updateClientRequest } from '@/lib/client-requests'
 
-export const PATCH = withActiveSubscription(async (request, { params }, { session }) => {
+export const PATCH = withActiveSubscription(async (request, { params }, { session, membership }) => {
   try {
     const { id: projectId, requestId } = await params
     const input = await readJsonBody(request)
     const updated = await updateClientRequest({
       userId: session.user.id,
+      workspaceId: membership.workspaceId,
       projectId,
       requestId,
       input,

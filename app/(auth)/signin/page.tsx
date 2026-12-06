@@ -8,7 +8,7 @@ import { zodResolver }                   from '@hookform/resolvers/zod'
 import { z }                             from 'zod'
 import { signIn }                        from 'next-auth/react'
 import { useSearchParams }    from 'next/navigation'
-import { inviteContinuation, SIGN_IN_CONTINUE_PATH } from '@/lib/billing/paths'
+import { clientRequestContinuation, inviteContinuation, SIGN_IN_CONTINUE_PATH } from '@/lib/billing/paths'
 import Link                              from 'next/link'
 
 // ─────────────────────────────────────────────────────────────
@@ -137,9 +137,10 @@ function SigninForm() {
   const searchParams  = useSearchParams()
   const { status }    = useSession()
   const successMessage = searchParams.get('message')
-  const invite = inviteContinuation(searchParams.get('callbackUrl'))
-  const destination = invite
-    ? SIGN_IN_CONTINUE_PATH + '?callbackUrl=' + encodeURIComponent(invite)
+  const callback = searchParams.get('callbackUrl')
+  const continuation = inviteContinuation(callback) ?? clientRequestContinuation(callback)
+  const destination = continuation
+    ? SIGN_IN_CONTINUE_PATH + '?callbackUrl=' + encodeURIComponent(continuation)
     : SIGN_IN_CONTINUE_PATH
 
   const [loginError,   setLoginError]   = useState('')

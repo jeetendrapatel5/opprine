@@ -63,6 +63,7 @@ model User {
   createdMilestones Milestone[]
   milestoneUpdates MilestoneUpdate[]
   createdClientRequests ClientRequest[]
+  clientRequestReads ClientRequestRead[]
   heldProjects Project[] @relation("ProjectHeldBy")
   decidedProjectHoldRequests ProjectHoldRequest[]
 
@@ -717,6 +718,9 @@ model ClientRequest {
   fileType     String?
   fileSize     Int?
   filePublicId String?
+  additionalFiles ClientRequestFile[]
+  upload          ClientRequestUpload?
+  reads           ClientRequestRead[]
 
   createdAt     DateTime  @default(now())
   // First time the client opened the portal while this request was open.
@@ -739,6 +743,41 @@ model ClientRequest {
   @@index([projectId, status])
   @@index([milestoneId])
   @@index([status, lastRemindedAt])
+}
+
+model ClientRequestRead {
+  requestId String
+  request   ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt    DateTime      @default(now())
+
+  @@id([requestId, userId])
+  @@index([userId])
+}
+
+model ClientRequestFile {
+  requestId    String
+  request      ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  position     Int
+  fileUrl      String
+  fileName     String
+  fileType     String
+  fileSize     Int
+  filePublicId String
+
+  @@id([requestId, position])
+}
+
+model ClientRequestUpload {
+  requestId   String        @id
+  request     ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  uploadId    String
+  contentType String
+  body        Bytes
+  expiresAt   DateTime
+
+  @@index([expiresAt])
 }
 
 // ── Project activity ───────────────────────────────────────────────────────
