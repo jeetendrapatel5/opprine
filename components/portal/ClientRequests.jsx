@@ -23,6 +23,8 @@ import { useRouter } from 'next/navigation'
 import { CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, Upload, XCircle } from 'lucide-react'
 import { daysSince, formatDueDate, formatSize, isOverdue, plural } from '@/components/dashboard/requests/request-format'
 import { getExtension, sendRequestFiles, totalFileBytes, uploadSizeError } from '@/lib/client-request-upload'
+import { requestAnchor } from '@/lib/portal-record-links'
+import { portalRecordTarget } from './overview-styles'
 import { Badge, Button, Card, CardBody, CardHeader, FieldLabel, controlClass, focusRing } from './ui'
 
 // Keep in sync with REQUEST_LIMITS.ANSWER_MAX in lib/client-request-validation.js
@@ -70,10 +72,11 @@ function RequestCard({ request, token, onHold, uploadLimitBytes, fileAccept }) {
   }
 
   const canSend = text.trim().length > 0 && !submitting
+  const anchor = requestAnchor(request.id)
 
   return (
-    <li className="rounded-md border border-fp-portal-border bg-fp-portal-bg p-4 sm:p-5">
-      <h3 className="break-words text-base font-semibold leading-snug text-fp-portal-text-primary">{request.title}</h3>
+    <li id={anchor} tabIndex={-1} aria-labelledby={anchor + '-title'} className={`rounded-md border border-fp-portal-border bg-fp-portal-bg p-4 sm:p-5 ${portalRecordTarget}`}>
+      <h3 id={anchor + '-title'} className="break-words text-base font-semibold leading-snug text-fp-portal-text-primary">{request.title}</h3>
 
       {request.instructions && (
         <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fp-portal-text-secondary">
@@ -307,14 +310,15 @@ function FileRequestAnswer({ url, uploadLimitBytes, fileAccept, onDone }) {
 
 // ── One answered request (read-only) ────────────────────────────────────────
 function AnsweredRow({ request }) {
+  const anchor = requestAnchor(request.id)
   const accepted = request.status === 'ACCEPTED'
   const choice =
     request.type === 'APPROVAL' ? (request.approved ? 'You approved' : 'You asked for changes') : null
 
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li id={anchor} tabIndex={-1} aria-labelledby={anchor + '-title'} className={`rounded-md py-3 first:pt-0 last:pb-0 ${portalRecordTarget}`}>
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 break-words text-sm font-medium text-fp-portal-text-primary">{request.title}</p>
+        <p id={anchor + '-title'} className="min-w-0 break-words text-sm font-medium text-fp-portal-text-primary">{request.title}</p>
         <Badge tone={accepted ? 'success' : 'neutral'}>{accepted ? 'Accepted' : 'Sent, awaiting review'}</Badge>
       </div>
       {choice && <p className="mt-1 text-sm text-fp-portal-text-secondary">{choice}</p>}

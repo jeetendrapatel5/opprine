@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, Circle, CircleCheck, CircleDot } from 'lucide-react'
+import { ArrowRight, Circle, CircleCheck, CircleDot } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDueDate, TYPE_LABEL } from '@/components/dashboard/requests/request-format'
 import { milestoneAnchor } from '@/lib/portal-milestones'
+import { invoiceAnchor, requestAnchor } from '@/lib/portal-record-links'
 import { summarizeInvoices } from '@/lib/portal-format'
 import { daysUntilDate, getProjectStatus, relativeDueDate } from '@/lib/project-status'
 import { cn } from '@/lib/utils'
 import UpdateFeed from './UpdateFeed'
+import OverviewDetail from './OverviewDetail'
 import { overviewGrid, portalFocus, portalPanel, portalPanelHeader, statusCell, statusGrid } from './overview-styles'
 
 type DateValue = Date | string
@@ -223,7 +225,7 @@ export default function ProjectOverview({
   const payable = invoices.filter((invoice) => invoice.status === 'UNPAID')
   const openPhases = status.phases.filter((phase) => phase.status !== 'COMPLETED')
   const invoiceItem = (invoice: Invoice, type: string): ListItem => ({
-    id: 'invoice-' + invoice.id, title: 'Invoice ' + invoice.number, type, date: invoice.dueDate, href: '#invoices',
+    id: invoiceAnchor(invoice.id), title: 'Invoice ' + invoice.number, type, date: invoice.dueDate, href: '#' + invoiceAnchor(invoice.id),
   })
   const phaseItem = (phase: Phase, type: string): ListItem => ({
     id: 'phase-' + phase.id, title: phase.title, type, date: phase.dueDate, href: '#' + milestoneAnchor(phase.id),
@@ -232,7 +234,7 @@ export default function ProjectOverview({
     ...actionItems.map((item) => ({ id: 'update-' + item.id, title: item.text, type: 'Update review', href: '#review-panel' })),
     ...openPhases.filter((phase) => phase.status === 'IN_REVIEW').map((phase) => phaseItem(phase, 'Phase review')),
     ...requests.filter((request) => request.status === 'OPEN').map((request) => ({
-      id: 'request-' + request.id, title: request.title, type: TYPE_LABEL[request.type] ?? 'Request', href: '#requests', date: request.dueDate,
+      id: requestAnchor(request.id), title: request.title, type: TYPE_LABEL[request.type] ?? 'Request', href: '#' + requestAnchor(request.id), date: request.dueDate,
     })),
     ...payable.map((invoice) => invoiceItem(invoice, 'Invoice payment')),
   ]
@@ -242,45 +244,53 @@ export default function ProjectOverview({
   ].filter((item) => (daysUntilDate(item.date, now) ?? -1) >= 0)
     .sort((a, b) => (daysUntilDate(a.date, now) ?? 0) - (daysUntilDate(b.date, now) ?? 0)).slice(0, 3)
   const { outstandingText } = summarizeInvoices(invoices, now.getTime())
+  const hasAttention = attention.length > 0
+  const requestsMissing = requestsUnavailable && !onHold
+  const attentionSummary = onHold ? 'Client actions are paused.'
+    : requestsMissing ? 'Client requests are temporarily unavailable.'
+    : hasAttention ? null : 'Nothing is waiting on you.'
+  const nextDue = upcoming[0]?.date
+  const latestUpdate = updates[0]?.createdAt
 
   return (
     <div className="space-y-6 tabular-nums">
       <StatusPanel status={status} startDate={startDate} targetDate={targetDate} />
+      {signOff}
       <div className={overviewGrid}>
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:grid lg:gap-6">
-          <Panel id="attention-title" title="Needs your attention" aside={attention.length > 0 && <Badge variant="secondary" className="rounded-md">{attention.length}<span className="sr-only"> items</span></Badge>}>
-            {attention.length > 0 && <LinkedItems items={attention} now={now} />}
-            {requestsUnavailable && !onHold ? (
-              <p className={empty}>Client requests are temporarily unavailable.</p>
-            ) : !attention.length && (
-              <p className={cn(empty, 'flex items-center gap-2')}>
-                {!onHold && <Check size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />}
-                {onHold ? 'Client actions are paused.' : 'Nothing is waiting on you.'}
-              </p>
-            )}
-          </Panel>
-          <div className="order-2 grid gap-6">
-            <Panel id="upcoming-title" title="Upcoming">
-              {upcoming.length ? <LinkedItems items={upcoming} now={now} /> : <p className={empty}>Nothing scheduled.</p>}
-            </Panel>
-            <Panel id="invoices-title" title="Invoices">
-              {invoices.length ? (
-                <a href="#invoices" className={cn('flex min-h-13 cursor-pointer items-center justify-between gap-3 rounded-b-lg px-5 py-3 text-sm transition-colors duration-150 hover:bg-fp-portal-ink', portalFocus)}>
-                  <span className="wrap-anywhere">Outstanding <strong className="font-medium">{outstandingText}</strong></span>
-                  <ArrowRight size={16} strokeWidth={1.5} className="shrink-0 text-fp-portal-accent-strong" aria-hidden="true" />
-                </a>
-              ) : <p className={empty}>No invoices yet.</p>}
-            </Panel>
-            <UpdateFeed updates={updates} owner={owner} initialNow={now.getTime()} />
-          </div>
-        </div>
+        <aside aria-label="Project details" className={cn(portalPanel, 'lg:col-start-2 lg:row-start-1')}>
+          <ul className="divide-y divide-fp-portal-border">
+            <li>
+              <OverviewDetail
+                title="Needs your attention"
+                summary={attentionSummary}
+                highlighted={hasAttention}
+                badge={hasAttention && <Badge variant="secondary" className="shrink-0 rounded-md bg-fp-portal-accent-strong/10 text-fp-portal-accent-strong">{attention.length}<span className="sr-only"> items</span></Badge>}
+              >
+                {hasAttention && <>
+                  <LinkedItems items={attention} now={now} />
+                  {requestsMissing && <p className={cn(empty, 'border-t border-fp-portal-border')}>Client requests are temporarily unavailable.</p>}
+                </>}
+              </OverviewDetail>
+            </li>
+            <li>
+              <OverviewDetail title="Upcoming" summary={nextDue ? <>Next due <DateText value={nextDue} /></> : 'Nothing scheduled.'}>
+                {upcoming.length > 0 && <LinkedItems items={upcoming} now={now} />}
+              </OverviewDetail>
+            </li>
+            <li><OverviewDetail title="Invoices" summary={invoices.length ? `Outstanding ${outstandingText}` : 'No invoices yet.'} href={invoices.length ? '#invoices' : undefined} /></li>
+            <li>
+              <OverviewDetail title="Recent activity" summary={latestUpdate ? <>Last update <DateText value={latestUpdate} /></> : 'No updates yet.'}>
+                {updates.length > 0 && <UpdateFeed updates={updates} owner={owner} initialNow={now.getTime()} />}
+              </OverviewDetail>
+            </li>
+          </ul>
+          {team}
+        </aside>
         <div className="order-1 grid min-w-0 gap-6 lg:col-start-1 lg:row-start-1">
           <PhaseList status={status} now={now} />
           {legacyReview}
-          {team}
         </div>
       </div>
-      {signOff}
     </div>
   )
 }

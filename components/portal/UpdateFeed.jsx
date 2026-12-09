@@ -9,7 +9,7 @@ import { timeAgo } from '@/lib/portal-format'
 import { useNow } from '@/lib/use-now'
 import { cn } from '@/lib/utils'
 import Avatar from './Avatar'
-import { portalButton, portalFocus, portalPanel, portalPanelHeader } from './overview-styles'
+import { portalButton, portalFocus } from './overview-styles'
 
 const initialCount = 4
 const filters = [['all', 'All'], ['progress', 'Progress'], ['deploys', 'Deploys']]
@@ -56,63 +56,58 @@ export default function UpdateFeed({ updates, owner, initialNow }) {
   const visible = showAll ? filtered : filtered.slice(0, initialCount)
 
   return (
-    <section className={portalPanel} aria-labelledby="updates-title">
-      <div className={portalPanelHeader}><h2 id="updates-title" className="text-sm font-medium">Recent activity</h2></div>
-      {!updates.length ? <p className="px-5 py-4 text-sm text-muted-foreground">No updates yet.</p> : (
-        <>
-          {showFilters && (
-            <div role="group" aria-label="Filter updates" className="flex flex-wrap gap-1 border-b border-fp-portal-border px-4 py-2">
-              {filters.map(([id, label]) => (
-                <Button
-                  key={id}
-                  type="button"
-                  variant="ghost"
-                  aria-pressed={active === id}
-                  aria-controls={listId}
-                  onClick={() => { setFilter(id); setShowAll(false) }}
-                  className={cn(portalButton, 'h-10 px-2 text-xs', active === id && 'bg-fp-portal-raised')}
-                >
-                  {label} <span className="text-muted-foreground">{counts[id]}</span>
-                </Button>
-              ))}
-            </div>
-          )}
-          <ol id={listId} className="divide-y divide-fp-portal-border">
-            {visible.map((update) => {
-              const deploy = isDeploy(update)
-              const preview = deploy && safeHttpUrl(update.previewUrl)
-              return (
-                <li key={update.id} className="flex min-h-13 items-start gap-3 px-5 py-3">
-                  <Avatar name={deploy ? 'Deploy' : owner.name} src={deploy ? null : owner.avatarUrl} size={20} />
-                  <div className="min-w-0 flex-1 wrap-anywhere">
-                    <p className="text-sm">{update.text}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {deploy ? 'Deployed' : labels[update.status] ?? 'Update'} · <time dateTime={new Date(update.createdAt).toISOString()} title={formatDueDate(update.createdAt)}>{timeAgo(update.createdAt, { now, long: true })}</time>
-                    </p>
-                    {deploy && (update.commitSha || preview) && (
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        {update.commitSha && <CommitButton sha={update.commitSha} />}
-                        {preview && (
-                          <a href={preview} target="_blank" rel="noopener noreferrer" className={cn('inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-md text-xs font-medium text-fp-portal-accent-strong hover:underline', portalFocus)}>
-                            Preview <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
-                          </a>
-                        )}
-                      </div>
+    <>
+      {showFilters && (
+        <div role="group" aria-label="Filter updates" className="flex flex-wrap gap-1 border-b border-fp-portal-border px-4 py-2">
+          {filters.map(([id, label]) => (
+            <Button
+              key={id}
+              type="button"
+              variant="ghost"
+              aria-pressed={active === id}
+              aria-controls={listId}
+              onClick={() => { setFilter(id); setShowAll(false) }}
+              className={cn(portalButton, 'h-10 px-2 text-xs', active === id && 'bg-fp-portal-raised')}
+            >
+              {label} <span className="text-muted-foreground">{counts[id]}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+      <ol id={listId} className="divide-y divide-fp-portal-border">
+        {visible.map((update) => {
+          const deploy = isDeploy(update)
+          const preview = deploy && safeHttpUrl(update.previewUrl)
+          return (
+            <li key={update.id} className="flex min-h-13 items-start gap-3 px-5 py-3">
+              <Avatar name={deploy ? 'Deploy' : owner.name} src={deploy ? null : owner.avatarUrl} size={20} />
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <p className="text-sm">{update.text}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {deploy ? 'Deployed' : labels[update.status] ?? 'Update'} · <time dateTime={new Date(update.createdAt).toISOString()} title={formatDueDate(update.createdAt)}>{timeAgo(update.createdAt, { now, long: true })}</time>
+                </p>
+                {deploy && (update.commitSha || preview) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    {update.commitSha && <CommitButton sha={update.commitSha} />}
+                    {preview && (
+                      <a href={preview} target="_blank" rel="noopener noreferrer" className={cn('inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-md text-xs font-medium text-fp-portal-accent-strong hover:underline', portalFocus)}>
+                        Preview <ExternalLink size={16} strokeWidth={1.5} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+                      </a>
                     )}
                   </div>
-                </li>
-              )
-            })}
-          </ol>
-          {filtered.length > initialCount && (
-            <div className="border-t border-fp-portal-border px-3 py-1">
-              <Button type="button" variant="ghost" aria-controls={listId} aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className={cn(portalButton, 'h-10 text-xs')}>
-                {showAll ? 'Show fewer updates' : 'Show earlier updates (' + (filtered.length - initialCount) + ')'}
-              </Button>
-            </div>
-          )}
-        </>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      {filtered.length > initialCount && (
+        <div className="border-t border-fp-portal-border px-3 py-1">
+          <Button type="button" variant="ghost" aria-controls={listId} aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className={cn(portalButton, 'h-10 text-xs')}>
+            {showAll ? 'Show fewer updates' : 'Show earlier updates (' + (filtered.length - initialCount) + ')'}
+          </Button>
+        </div>
       )}
-    </section>
+    </>
   )
 }

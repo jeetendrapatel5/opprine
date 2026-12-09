@@ -1,5 +1,7 @@
 export const portalFocus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-portal-accent-strong'
 
+export const portalRecordTarget = `scroll-mt-20 lg:scroll-mt-6 target:outline-2 target:outline-offset-2 target:outline-fp-portal-accent-strong ${portalFocus}`
+
 export const portalButton = `cursor-pointer shadow-none transition-colors duration-150 focus-visible:ring-0 ${portalFocus}`
 
 export const portalPanel = 'min-w-0 rounded-lg border border-fp-portal-border bg-fp-portal-surface'

@@ -9,6 +9,8 @@ import { useRouter } from 'next/navigation'
 import { CalendarClock, CheckCircle2, ExternalLink, Landmark, Receipt } from 'lucide-react'
 import { formatDate } from '@/components/dashboard/requests/request-format'
 import { formatCurrency, summarizeInvoices } from '@/lib/portal-format'
+import { invoiceAnchor } from '@/lib/portal-record-links'
+import { portalRecordTarget } from './overview-styles'
 import { Badge, Button, Card, CardBody, EmptyState, controlClass } from './ui'
 
 function isOverdue(date) {
@@ -252,16 +254,17 @@ function BankChangeNotice() {
 }
 
 function InvoiceRow({ invoice, onHold, token, isRequested, paymentResult }) {
+  const anchor = invoiceAnchor(invoice.id)
   const isPaid = invoice.status === 'PAID'
   const isReported = invoice.status === 'PAYMENT_REPORTED'
   const overdue = !onHold && !isPaid && !isReported && isOverdue(invoice.dueDate)
   const rejectionNote = invoice.paymentRejectionNote
 
   return (
-    <li className={`rounded-lg border bg-fp-portal-surface p-5 tabular-nums ${isRequested ? 'border-fp-portal-accent' : 'border-fp-portal-border'}`}>
+    <li id={anchor} tabIndex={-1} aria-labelledby={anchor + '-title'} className={`rounded-lg border bg-fp-portal-surface p-5 tabular-nums ${portalRecordTarget} ${isRequested ? 'border-fp-portal-accent' : 'border-fp-portal-border'}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate font-mono text-sm font-semibold text-fp-portal-text-primary">{invoice.number}</p>
+          <p id={anchor + '-title'} className="truncate font-mono text-sm font-semibold text-fp-portal-text-primary">{invoice.number}</p>
           {invoice.bankTransferReference && (
             <p className="mt-0.5 text-xs text-fp-portal-text-muted">Reference {invoice.bankTransferReference}</p>
           )}

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { milestoneIdFromHash } from '@/lib/portal-milestones'
+import { portalRecordLink } from '@/lib/portal-record-links'
 import { cn } from '@/lib/utils'
 import { portalButton, portalFocus } from './overview-styles'
 
@@ -44,15 +45,20 @@ function PortalSidebarBrand({ onClick }) {
 export default function PortalShell({ navItems, views, identity, project, holdBanner, overviewAction }) {
   const ids = useMemo(() => navItems.map((item) => item.id), [navItems])
   const [view, setViewState] = useState(ids[0])
+  const [recordAnchor, setRecordAnchor] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const headingRef = useRef(null)
   const mounted = useRef(false)
   const focusAfterMenu = useRef(false)
 
   useEffect(() => {
-    const fromHash = () => {
+    const fromHash = (event) => {
       const hash = window.location.hash
-      const id = milestoneIdFromHash(hash) ? 'timeline' : hash === '#review-panel' ? 'overview' : hash.slice(1)
+      const record = portalRecordLink(hash)
+      // Keep the selected record in Next.js history when its data refreshes.
+      if (record && event?.type === 'hashchange') window.history.replaceState(null, '', hash)
+      const id = record?.view ?? (milestoneIdFromHash(hash) ? 'timeline' : hash === '#review-panel' ? 'overview' : hash.slice(1))
+      setRecordAnchor(record?.anchor ?? null)
       setViewState((previous) => hash === '#main' ? previous : ids.includes(id) ? id : ids[0])
     }
     fromHash()
@@ -69,14 +75,32 @@ export default function PortalShell({ navItems, views, identity, project, holdBa
       mounted.current = true
       return
     }
-    if (milestoneIdFromHash(window.location.hash) || window.location.hash === '#review-panel') return
+    if (portalRecordLink(window.location.hash) || milestoneIdFromHash(window.location.hash) || window.location.hash === '#review-panel') return
     window.scrollTo(0, 0)
     if (!focusAfterMenu.current) headingRef.current?.focus({ preventScroll: true })
   }, [view])
 
+  useEffect(() => {
+    if (!recordAnchor) return
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(recordAnchor)
+      if (target) {
+        const details = target.closest('details')
+        if (details) details.open = true
+        target.focus({ preventScroll: true })
+        target.scrollIntoView({ block: 'start' })
+      } else {
+        window.scrollTo(0, 0)
+        headingRef.current?.focus({ preventScroll: true })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [recordAnchor])
+
   const setView = useCallback((id) => {
     if (!ids.includes(id)) return
     if (window.location.hash !== '#' + id) window.history.pushState(null, '', '#' + id)
+    setRecordAnchor(null)
     setViewState(id)
   }, [ids])
 

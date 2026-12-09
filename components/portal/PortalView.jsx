@@ -79,6 +79,7 @@ export default function PortalView({
           <ProjectSignOff
             token={token}
             unlocked={status.signOffUnlocked}
+            allMilestonesComplete={status.scheduleStatus === 'Complete'}
             onHold={onHold}
             existingRating={project.clientRating}
             existingTestimonial={project.testimonial}
