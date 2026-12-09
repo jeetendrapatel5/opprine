@@ -6,8 +6,8 @@
 
 import { notFound } from 'next/navigation'
 import prisma from '@/lib/prisma'
-import { getProjectProgress } from '@/lib/projectProgress'
 import { listProjectMembersForPortal } from '@/lib/project'
+import { timelineOwner, timelinePerson } from '@/lib/portal-milestones'
 import { listPortalRequests, markRequestsViewed } from '@/lib/client-requests'
 import { HOLD_REASON_MAX } from '@/lib/project-hold'
 import { getPortalHoldRequestStatus } from '@/lib/project-hold-requests'
@@ -17,6 +17,9 @@ import { bankCheckoutIsOpen, getInvoiceBankCurrency, invoiceBankTransferBlocker,
 import { invoiceBankDetailsChangedRecently } from '@/lib/payment-settings-safety'
 
 export const metadata = { referrer: 'no-referrer' }
+
+// User stores its public profile photo as avatarUrl.
+const personSelect = { id: true, name: true, avatarUrl: true }
 
 export default async function PortalPage({ params, searchParams }) {
   const { token } = await params
@@ -30,28 +33,38 @@ export default async function PortalPage({ params, searchParams }) {
         select: {
           id: true,
           workspaceId: true,
-          workspace: { select: { invoicePaymentDetailsChangedAt: true } },
-          name: true,
-          status: true,
-          clientRating: true,
-          testimonial: true,
-          // Only name and email are shown to the client.
-          user: {
+          workspace: {
             select: {
               name: true,
-              email: true,
+              invoicePaymentDetailsChangedAt: true,
+              members: {
+                where: { role: 'OWNER' },
+                orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+                take: 1,
+                select: { user: { select: personSelect } },
+              },
             },
           },
+          name: true,
+          status: true,
+          startDate: true,
+          targetDeliveryDate: true,
+          clientRating: true,
+          testimonial: true,
+          user: { select: personSelect },
           updates: { orderBy: { createdAt: 'desc' }, take: 10 },
           files: { orderBy: { createdAt: 'desc' } },
           milestones: {
-            orderBy: { order: 'asc' },
+            orderBy: [{ order: 'asc' }, { id: 'asc' }],
             omit: { createdByUserId: true },
             include: {
               milestoneUpdates: {
                 where: { visibility: 'CLIENT' },
                 orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-                select: { id: true, note: true, createdAt: true, fileUrl: true, fileName: true, fileSize: true },
+                select: {
+                  id: true, note: true, createdAt: true, fileUrl: true, fileName: true, fileType: true, fileSize: true,
+                  author: { select: personSelect },
+                },
               },
             },
           },
@@ -80,7 +93,8 @@ export default async function PortalPage({ params, searchParams }) {
   })
 
   if (!client) notFound()
-  const { workspace, ...project } = client.project
+  const { workspace, user, milestones: savedMilestones, ...project } = client.project
+  const owner = timelineOwner(user, workspace.members[0]?.user, workspace.name)
   const bankChange = workspace.invoicePaymentDetailsChangedAt
   const recentBankChange = invoiceBankDetailsChangedRecently(bankChange)
   const onHold = project.status === 'ON_HOLD'
@@ -142,9 +156,13 @@ export default async function PortalPage({ params, searchParams }) {
     }),
   ])
 
-  const { milestones } = project
-
-  const progress = getProjectProgress(milestones)
+  // Shape profiles explicitly before sending milestones to the client timeline.
+  const milestones = savedMilestones.map((milestone) => ({
+    ...milestone,
+    milestoneUpdates: milestone.milestoneUpdates.map((update) => ({
+      ...update, author: timelinePerson(update.author),
+    })),
+  }))
 
   // Client requests (lib/client-requests.js decides what the client may see).
   // A failure here, for example a migration not applied yet, must never take
@@ -154,6 +172,7 @@ export default async function PortalPage({ params, searchParams }) {
   let requestData = {
     requests: [],
     blocked: { blockedDays: 0, openBlockingCount: 0, oldestOpenSince: null },
+    unavailable: true,
   }
   try {
     const [data] = await Promise.all([
@@ -175,7 +194,7 @@ export default async function PortalPage({ params, searchParams }) {
       client={{ name: client.name }}
       project={{ ...project, invoices }}
       milestones={milestones}
-      progress={progress}
+      timelineOwner={owner}
       teamMembers={teamMembers}
       requestData={requestData}
       actionItems={actionItems}

@@ -1,0 +1,1 @@
+ALTER TYPE "ProjectActivityType" ADD VALUE 'PROJECT_SIGNED_OFF';

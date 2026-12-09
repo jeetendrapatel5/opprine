@@ -258,7 +258,7 @@ function InvoiceRow({ invoice, onHold, token, isRequested, paymentResult }) {
   const rejectionNote = invoice.paymentRejectionNote
 
   return (
-    <li className={`rounded-2xl border bg-fp-portal-surface p-5 shadow-fp-card ${isRequested ? 'border-fp-portal-accent' : 'border-fp-portal-border'}`}>
+    <li className={`rounded-lg border bg-fp-portal-surface p-5 tabular-nums ${isRequested ? 'border-fp-portal-accent' : 'border-fp-portal-border'}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-mono text-sm font-semibold text-fp-portal-text-primary">{invoice.number}</p>
@@ -393,8 +393,8 @@ export default function InvoicePanel({ invoices = [], onHold = false, token, req
     <section aria-label="Invoices" className="space-y-5">
       <dl className="grid gap-4 sm:grid-cols-2">
         {tiles.map((t) => (
-          <div key={t.label} className="rounded-2xl border border-fp-portal-border bg-fp-portal-surface p-5 shadow-fp-card">
-            <dt className="text-xs font-semibold uppercase tracking-widest text-fp-portal-text-muted">{t.label}</dt>
+          <div key={t.label} className="rounded-lg border border-fp-portal-border bg-fp-portal-surface p-5 tabular-nums">
+            <dt className="text-xs text-fp-portal-text-muted">{t.label}</dt>
             <dd className="mt-2 font-display text-3xl font-medium tabular-nums text-fp-portal-text-primary">{t.value}</dd>
             {t.hint && <p className={`mt-1 text-xs ${t.warn ? 'font-medium text-fp-portal-danger' : 'text-fp-portal-text-secondary'}`}>
               {t.hint}

@@ -2,13 +2,18 @@
 
 import { useId, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CirclePause } from 'lucide-react'
-import { Badge, Button, Card, FieldLabel, controlClass, focusRing } from './ui'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+import { portalButton, portalField } from './overview-styles'
 
-const labels = { PENDING: 'Pending review', APPROVED: 'Approved', DECLINED: 'Declined' }
+const labels = { PENDING: 'Hold requested', APPROVED: 'Hold approved', DECLINED: 'Hold declined' }
 
 export default function ProjectHoldRequest({ token, status, onHold, reasonMax }) {
   const reasonId = useId()
+  const titleId = useId()
   const router = useRouter()
   const running = useRef(false)
   const [reason, setReason] = useState('')
@@ -27,7 +32,7 @@ export default function ProjectHoldRequest({ token, status, onHold, reasonMax })
     setSubmitting(true)
     setError('')
     try {
-      const response = await fetch(`/api/portal/${encodeURIComponent(token)}/hold-requests`, {
+      const response = await fetch('/api/portal/' + encodeURIComponent(token) + '/hold-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason }),
@@ -48,51 +53,43 @@ export default function ProjectHoldRequest({ token, status, onHold, reasonMax })
     }
   }
 
-  if (onHold && !status) return null
+  if (!canSubmit) {
+    return status ? <Badge role="status" variant="secondary" className="rounded-md">{labels[status]}</Badge> : null
+  }
 
   return (
-    <Card as="section" aria-labelledby={`${reasonId}-heading`} className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <CirclePause className="size-4 shrink-0 text-fp-portal-accent-strong" aria-hidden="true" />
-        <h2 id={`${reasonId}-heading`} className="text-sm font-semibold text-fp-portal-text-primary">Project hold request</h2>
-        <span role="status">{status && <Badge tone={status === 'APPROVED' ? 'success' : 'neutral'}>{labels[status]}</Badge>}</span>
-      </div>
-      {status === 'PENDING' && (
-        <p className="mt-2 text-sm text-fp-portal-text-secondary">Your project team will review your request.</p>
-      )}
-      {canSubmit && (
-        <details className="mt-2">
-          <summary className={`w-fit cursor-pointer rounded-md py-2 text-sm font-semibold text-fp-portal-accent-strong ${focusRing}`}>
-            Request a hold
-          </summary>
-          <form onSubmit={submit} aria-busy={submitting} className="mt-2 max-w-xl space-y-3">
-            <p className="text-pretty text-sm text-fp-portal-text-secondary">
-              Tell your project team why you need to pause work. The project pauses if they approve.
-            </p>
-            <div className="space-y-2">
-              <FieldLabel htmlFor={reasonId}>Reason</FieldLabel>
-              <textarea
-                id={reasonId}
-                rows={3}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                required
-                disabled={pending}
-                aria-invalid={tooLong}
-                aria-describedby={`${reasonId}-limit`}
-                className={controlClass}
-              />
-              <p id={`${reasonId}-limit`} className={`text-xs ${tooLong ? 'text-fp-portal-danger' : 'text-fp-portal-text-muted'}`}>
-                {tooLong ? `Use ${reasonMax} characters or fewer.` : `${length}/${reasonMax} characters`}
-              </p>
-            </div>
-            {error && <p role="alert" className="text-sm text-fp-portal-danger">{error}</p>}
-            <Button type="submit" disabled={pending || tooLong || !reason.trim()} className="cursor-pointer">
-              {submitting ? 'Sending…' : 'Send hold request'}
-            </Button>
-          </form>
-        </details>
-      )}
-    </Card>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" className={cn(portalButton, 'min-h-10 bg-fp-portal-surface')}>Request hold</Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={8} collisionPadding={16} aria-labelledby={titleId} className="max-h-(--radix-popover-content-available-height) w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-lg p-5 data-[state=closed]:animate-none data-[state=open]:animate-none">
+        <PopoverHeader>
+          <PopoverTitle id={titleId}>Request a project hold</PopoverTitle>
+          <PopoverDescription>Work pauses if your project team approves the request.</PopoverDescription>
+        </PopoverHeader>
+        {status && <p className="mt-3 text-xs text-muted-foreground">Previous request: {labels[status].toLowerCase()}.</p>}
+        <form onSubmit={submit} aria-busy={pending} className="mt-4 space-y-3 tabular-nums">
+          <label htmlFor={reasonId} className="block text-xs text-muted-foreground">Reason</label>
+          <Textarea
+            id={reasonId}
+            rows={3}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            required
+            disabled={pending}
+            aria-invalid={tooLong}
+            aria-describedby={reasonId + '-limit'}
+            className={portalField}
+          />
+          <p id={reasonId + '-limit'} className={cn('text-xs', tooLong ? 'text-fp-portal-danger' : 'text-muted-foreground')}>
+            {tooLong ? 'Use ' + reasonMax + ' characters or fewer.' : length + ' / ' + reasonMax + ' characters'}
+          </p>
+          {error && <p role="alert" className="text-sm text-fp-portal-danger">{error}</p>}
+          <Button type="submit" size="lg" className={portalButton} disabled={pending || tooLong || !reason.trim()}>
+            {pending ? 'Sending…' : 'Send hold request'}
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
   )
 }
