@@ -45,13 +45,15 @@ export const toDateInput = (date) => (date ? new Date(date).toISOString().slice(
 // new Date('2026-12-01') would be UTC midnight and show the wrong day west of UTC.
 export function toDateInputValue(date) {
   const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 export function parseDateInput(value) {
   if (!value) return undefined
   const [year, month, day] = value.split('-').map(Number)
-  return new Date(year, month - 1, day)
+  const localDate = new Date(2000, 0, 1)
+  localDate.setFullYear(year, month - 1, day)
+  return localDate
 }
 
 export const formatInputDate = (value) =>

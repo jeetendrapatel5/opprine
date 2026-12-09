@@ -63,6 +63,13 @@ function StatusPanel({ status, startDate, targetDate }: { status: Status; startD
   const { phases, progressPct, completedCount, currentPhase, phaseIndex, daysRemaining, scheduleStatus } = status
   const percentage = currentPhase ? Math.min(99, Math.round(progressPct)) : Math.round(progressPct)
   const schedule = scheduleStyle[scheduleStatus]
+  let scheduleReason = schedule.reason
+  if (scheduleStatus === 'At risk' && status.overduePhase) {
+    const { title, daysUntilDue } = status.overduePhase
+    scheduleReason = `${title} is ${relativeDueDate(daysUntilDue)}.`
+  } else if (scheduleStatus === 'On track' && status.hasPhaseDueDates) {
+    scheduleReason = 'No phases are overdue.'
+  }
   return (
     <section className={portalPanel} aria-label="Project status">
       <dl className={statusGrid}>
@@ -91,7 +98,7 @@ function StatusPanel({ status, startDate, targetDate }: { status: Status; startD
             <span className={cn('size-2 shrink-0 rounded-full', schedule.dot)} aria-hidden="true" />
             {scheduleStatus}
           </p>
-          <p className={detail}>{schedule.reason}</p>
+          <p className={cn(detail, 'wrap-anywhere')}>{scheduleReason}</p>
         </Stat>
       </dl>
       <div className="border-t border-fp-portal-border px-5 py-4">

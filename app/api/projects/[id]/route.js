@@ -1,5 +1,3 @@
-// app/api/projects/[id]/route.js  (DELETE)
-
 import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
@@ -8,6 +6,9 @@ import { NotFoundError, ForbiddenError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
 import { lockWorkspace } from '@/lib/payment-connections'
 import { assertNoOpenProjectCheckout } from '@/lib/invoice-payments'
+import { handleProjectSchedule } from '@/lib/project-schedule'
+
+export const PATCH = withActiveSubscription(handleProjectSchedule, { project: true })
 
 export const DELETE = withActiveSubscription(async (request, { params }, { membership: activeWorkspace }) => {
   try {

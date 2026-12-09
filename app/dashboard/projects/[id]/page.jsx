@@ -32,6 +32,8 @@ import UnseenClientRequestBadge from '@/components/dashboard/requests/UnseenClie
 import ProjectAccessRestricted from '@/components/ProjectAccessRestricted'
 import ProjectSidebar from '@/components/project/ProjectSidebar'
 import ProjectInfoPanel from '@/components/project/ProjectInfoPanel'
+import ProjectScheduleSettings from '@/components/project/ProjectScheduleSettings'
+import { toDateInput } from '@/components/dashboard/requests/request-format'
 
 //Status config
 
@@ -142,6 +144,7 @@ export default async function ProjectPage({ params }) {
   const canCreateInvoices = can(role, 'createInvoices')
   const canManageGithubSecret = can(role, 'manageGithubWebhook')
   const canDraftShowcase = can(role, 'draftShowcase')
+  const canManageProjectSettings = can(role, 'manageProjectSettings')
   const canHoldProject = can(role, 'project:hold')
   const canResumeProject = can(role, 'project:resume')
   const canViewHoldRequest = can(role, 'project:hold-request:view')
@@ -248,7 +251,7 @@ export default async function ProjectPage({ params }) {
   // route) — actively wrong information, not just a hidden detail.
   const clientName = canViewClient ? (project.client?.name ?? 'No client assigned') : 'Restricted'
 
-  const startedLabel = new Date(project.createdAt).toLocaleDateString('en-GB', {
+  const createdLabel = new Date(project.createdAt).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'short', year: 'numeric',
   })
 
@@ -451,8 +454,15 @@ export default async function ProjectPage({ params }) {
           projectName={project.name}
           status={status}
           client={clientInfo}
+          settings={canManageProjectSettings && (
+            <ProjectScheduleSettings
+              projectId={project.id}
+              startDate={toDateInput(project.startDate)}
+              targetDeliveryDate={toDateInput(project.targetDeliveryDate)}
+            />
+          )}
           stats={{
-            startedLabel,
+            createdLabel,
             durationLabel: formatDuration(daysActive),
             progress,
             updates: project.updates.length,

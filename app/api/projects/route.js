@@ -8,6 +8,8 @@ import { generateMagicToken } from '@/lib/magic-token'
 import { assertWithinLimit } from '@/lib/billing/entitlements'
 import { LimitExceededError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
+import { parseInput } from '@/lib/client-request-validation'
+import { assertProjectDateOrder, optionalProjectDate } from '@/lib/project-schedule-validation'
 
 export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
@@ -28,6 +30,7 @@ export const POST = withActiveSubscription(async (request, _context, { session, 
     // Throws NotFoundError (-> 404, via handleApiError) if somehow
     // missing — see the signup-flow gap flagged in chat.
     const { workspaceId } = activeWorkspace
+    const targetDeliveryDate = parseInput(optionalProjectDate, body.targetDeliveryDate) ?? null
 
     // Step 5 — Check limits, create the project, AND auto-stage the
     // creator as PROJECT_MANAGER on it — all inside one transaction,
@@ -45,10 +48,18 @@ export const POST = withActiveSubscription(async (request, _context, { session, 
         throw new LimitExceededError(clientCheck.reason)
       }
 
+      const createdAt = new Date()
+      const startDate = new Date(createdAt)
+      startDate.setUTCHours(0, 0, 0, 0)
+      assertProjectDateOrder(startDate, targetDeliveryDate)
+
       const created = await tx.project.create({
         data: {
           name,
           description: description || null,
+          createdAt,
+          startDate,
+          targetDeliveryDate,
           userId: session.user.id, // kept: records who created it
           workspaceId,             // the actual owner for billing/limits
           githubWebhookSecret: crypto.randomBytes(32).toString('hex'),

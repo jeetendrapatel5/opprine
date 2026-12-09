@@ -7,6 +7,7 @@ type Phase = {
   status: string
   order: number
   weight?: number | null
+  dueDate?: DateValue | null
 }
 
 const dayMs = 86_400_000
@@ -53,11 +54,25 @@ export function getProjectStatus<T extends Phase>({
   const elapsed = startDate ? daysUntilDate(now, startDate) : null
   const duration = startDate ? daysUntilDate(targetDeliveryDate, startDate) : null
 
+  let hasPhaseDueDates = false
+  let overduePhase: { title: string; daysUntilDue: number } | null = null
+  for (const phase of ordered) {
+    const daysUntilDue = daysUntilDate(phase.dueDate, now)
+    if (daysUntilDue === null) continue
+    hasPhaseDueDates = true
+    if (phase.status !== 'COMPLETED' && daysUntilDue < 0 &&
+        (!overduePhase || daysUntilDue < overduePhase.daysUntilDue)) {
+      overduePhase = { title: phase.title, daysUntilDue }
+    }
+  }
+
   let scheduleStatus: 'Complete' | 'Delayed' | 'On track' | 'At risk' | 'Not scheduled' = 'Not scheduled'
   if (complete) scheduleStatus = 'Complete'
-  else if (daysRemaining !== null && elapsed !== null && duration !== null && duration >= 0) {
+  else if (daysRemaining !== null && daysRemaining < 0) scheduleStatus = 'Delayed'
+  else if (hasPhaseDueDates) scheduleStatus = overduePhase ? 'At risk' : 'On track'
+  else if (elapsed !== null && duration !== null && duration >= 0) {
     const expected = duration === 0 ? Number(elapsed >= 0) : Math.min(1, Math.max(0, elapsed / duration))
-    scheduleStatus = daysRemaining < 0 ? 'Delayed' : progress >= expected - 0.1 ? 'On track' : 'At risk'
+    scheduleStatus = progress >= expected - 0.1 ? 'On track' : 'At risk'
   }
 
   return {
@@ -69,6 +84,8 @@ export function getProjectStatus<T extends Phase>({
     phaseIndex: currentIndex === -1 ? null : currentIndex + 1,
     daysRemaining,
     scheduleStatus,
+    hasPhaseDueDates,
+    overduePhase,
     signOffUnlocked: isProjectSignOffUnlocked(ordered),
   }
 }

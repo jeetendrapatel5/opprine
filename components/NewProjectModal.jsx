@@ -1,17 +1,23 @@
 // components/NewProjectModal.jsx
 'use client'
 
-import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useId, useState } from 'react'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import { X, Plus, Loader2 } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import DueDatePicker from '@/components/dashboard/requests/DueDatePicker'
+import { formatDueDate, toDateInput } from '@/components/dashboard/requests/request-format'
+import { projectDateInput } from '@/lib/project-schedule-validation'
+import { useNow } from '@/lib/use-now'
 
 const schema = z.object({
   name: z.string().min(2, 'Project name must be at least 2 characters'),
   description: z.string().optional(),
+  targetDeliveryDate: z.literal('').or(projectDateInput).optional(),
   clientName: z.string().min(2, 'Client name must be at least 2 characters'),
   clientEmail: z.string().email('Please enter a valid email'),
 })
@@ -21,16 +27,20 @@ export default function NewProjectModal({ userId }) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const router = useRouter()
+  const startDateId = useId()
+  const deliveryDateId = useId()
+  const automaticStartDate = toDateInput(useNow())
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm({
+  const { control, register, handleSubmit, reset, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
+    defaultValues: { targetDeliveryDate: '' },
   })
 
   const onSubmit = async (data) => {
     setIsLoading(true)
     setError('')
     try {
-      await axios.post('/api/projects', { ...data, userId })
+      await axios.post('/api/projects', { ...data, userId, targetDeliveryDate: data.targetDeliveryDate || null })
       setIsOpen(false)
       reset()
       router.refresh()
@@ -135,7 +145,7 @@ export default function NewProjectModal({ userId }) {
 
               {/* Error banner */}
               {error && (
-                <div className="bg-fp-danger/10 border border-fp-danger/20 text-fp-danger text-sm rounded-lg px-4 py-3">
+                <div role="alert" className="bg-fp-danger/10 border border-fp-danger/20 text-fp-danger text-sm rounded-lg px-4 py-3">
                   {error}
                 </div>
               )}
@@ -189,6 +199,49 @@ export default function NewProjectModal({ userId }) {
   "
                   />
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor={startDateId} className="block text-fp-text-secondary text-md font-medium mb-1.5">
+                  Start date
+                </label>
+                <Input
+                  id={startDateId}
+                  type="text"
+                  value={automaticStartDate ? formatDueDate(automaticStartDate) : ''}
+                  readOnly
+                  aria-describedby={startDateId + '-hint'}
+                  className="h-10 rounded-lg border-fp-border bg-fp-base text-fp-text-secondary focus-visible:border-fp-accent focus-visible:ring-fp-accent/50"
+                />
+                <p id={startDateId + '-hint'} className="mt-1 text-xs text-fp-text-secondary">
+                  Set to today in UTC. You can change it later in Project settings.
+                </p>
+              </div>
+
+              <div>
+                <Controller
+                  control={control}
+                  name="targetDeliveryDate"
+                  render={({ field, fieldState }) => (
+                    <DueDatePicker
+                      id={deliveryDateId}
+                      label="Target delivery date (optional)"
+                      minimal
+                      todayDate={automaticStartDate}
+                      minDate={automaticStartDate}
+                      maxDate="9999-12-31"
+                      value={field.value}
+                      onChange={field.onChange}
+                      triggerRef={field.ref}
+                      invalid={fieldState.invalid}
+                      describedBy={fieldState.error ? deliveryDateId + '-error' : undefined}
+                      disabled={isLoading}
+                    />
+                  )}
+                />
+                {errors.targetDeliveryDate && (
+                  <p id={deliveryDateId + '-error'} className="text-fp-danger text-xs mt-1">{errors.targetDeliveryDate.message}</p>
+                )}
               </div>
 
               <div className="border-t border-fp-border" />
