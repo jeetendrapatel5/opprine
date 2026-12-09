@@ -23,6 +23,24 @@ export function usePortalView() {
   return useContext(PortalViewContext)
 }
 
+function PortalSidebarBrand({ onClick }) {
+  return (
+    <a
+      href="#overview"
+      onClick={onClick}
+      aria-label="Opprine overview"
+      className={cn('flex h-14 w-fit shrink-0 cursor-pointer items-center gap-1 rounded-md px-4 text-sm font-semibold tracking-tight hover:underline hover:underline-offset-2', portalFocus)}
+    >
+      <span
+        aria-hidden="true"
+        className="size-8 shrink-0 bg-fp-portal-text-primary"
+        style={{ mask: 'url(/logo/opprine-secondary-logo.png) center / 25px 25px no-repeat' }}
+      />
+      <span>Opprine</span>
+    </a>
+  )
+}
+
 export default function PortalShell({ navItems, views, identity, project, holdBanner, overviewAction }) {
   const ids = useMemo(() => navItems.map((item) => item.id), [navItems])
   const [view, setViewState] = useState(ids[0])
@@ -64,6 +82,16 @@ export default function PortalShell({ navItems, views, identity, project, holdBa
 
   const current = navItems.find((item) => item.id === view) ?? navItems[0]
 
+  function navigate(event, id, fromMenu = false) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    if (fromMenu) {
+      focusAfterMenu.current = true
+      setMenuOpen(false)
+    }
+    setView(id)
+  }
+
   function navigation(fromMenu = false) {
     return (
       <nav aria-label="Portal" className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -75,15 +103,7 @@ export default function PortalShell({ navItems, views, identity, project, holdBa
               <li key={item.id}>
                 <a
                   href={'#' + item.id}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-                    event.preventDefault()
-                    if (fromMenu) {
-                      focusAfterMenu.current = true
-                      setMenuOpen(false)
-                    }
-                    setView(item.id)
-                  }}
+                  onClick={(event) => navigate(event, item.id, fromMenu)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'flex h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-sm transition-colors duration-150 lg:h-9',
@@ -123,7 +143,8 @@ export default function PortalShell({ navItems, views, identity, project, holdBa
           Skip to content
         </a>
         <aside className="hidden bg-fp-portal-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-fp-portal-border">
-          <div className="px-5 py-5">
+          <PortalSidebarBrand onClick={(event) => navigate(event, 'overview')} />
+          <div className="shrink-0 px-6 pt-1 pb-2">
             <p className="text-sm font-semibold wrap-anywhere">{project.name}</p>
             <p className="mt-1 text-xs text-fp-portal-text-muted">Client portal</p>
           </div>
@@ -150,14 +171,17 @@ export default function PortalShell({ navItems, views, identity, project, holdBa
                   headingRef.current?.focus({ preventScroll: true })
                 }}
               >
-                <div className="min-h-20 py-5 pr-14 pl-5">
-                  <SheetTitle className="text-sm wrap-anywhere">{project.name}</SheetTitle>
-                  <SheetDescription className="mt-1 text-xs">Client portal</SheetDescription>
+                <div className="relative shrink-0">
+                  <PortalSidebarBrand onClick={(event) => navigate(event, 'overview', true)} />
                   <SheetClose asChild>
-                    <Button type="button" variant="ghost" size="icon-lg" className={cn('absolute top-3 right-2', portalButton)} aria-label="Close navigation">
+                    <Button type="button" variant="ghost" size="icon-lg" className={cn('absolute top-2 right-2', portalButton)} aria-label="Close navigation">
                       <X strokeWidth={1.5} />
                     </Button>
                   </SheetClose>
+                </div>
+                <div className="shrink-0 px-6 pt-1 pb-2">
+                  <SheetTitle className="text-sm wrap-anywhere">{project.name}</SheetTitle>
+                  <SheetDescription className="mt-1 text-xs">Client portal</SheetDescription>
                 </div>
                 {navigation(true)}
                 {deliveryCredit}

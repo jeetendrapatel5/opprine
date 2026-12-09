@@ -59,14 +59,26 @@ function DateText({ value, className }: { value: DateValue; className?: string }
   return <time className={className} dateTime={new Date(value).toISOString().slice(0, 10)}>{formatDueDate(value)}</time>
 }
 
+function PhaseLink({ phase }: { phase: Phase }) {
+  return (
+    <a href={'#' + milestoneAnchor(phase.id)} className={cn('cursor-pointer rounded-sm text-fp-portal-accent-strong underline underline-offset-2 hover:text-fp-portal-text-primary', portalFocus)}>
+      {phase.title}
+    </a>
+  )
+}
+
 function StatusPanel({ status, startDate, targetDate }: { status: Status; startDate?: DateValue | null; targetDate?: DateValue | null }) {
   const { phases, progressPct, completedCount, currentPhase, phaseIndex, daysRemaining, scheduleStatus } = status
   const percentage = currentPhase ? Math.min(99, Math.round(progressPct)) : Math.round(progressPct)
   const schedule = scheduleStyle[scheduleStatus]
-  let scheduleReason = schedule.reason
+  let scheduleReason: ReactNode = schedule.reason
   if (scheduleStatus === 'At risk' && status.overduePhase) {
-    const { title, daysUntilDue } = status.overduePhase
-    scheduleReason = `${title} is ${relativeDueDate(daysUntilDue)}.`
+    const { phase, daysUntilDue } = status.overduePhase
+    scheduleReason = (
+      <>
+        <PhaseLink phase={phase} />{' is ' + relativeDueDate(daysUntilDue) + '.'}
+      </>
+    )
   } else if (scheduleStatus === 'On track' && status.hasPhaseDueDates) {
     scheduleReason = 'No phases are overdue.'
   }
@@ -78,8 +90,8 @@ function StatusPanel({ status, startDate, targetDate }: { status: Status; startD
           <p className={detail}>{completedCount} of {phases.length} {phases.length === 1 ? 'phase' : 'phases'} complete</p>
         </Stat>
         <Stat label="Current phase">
-          <p className={cn('text-base font-medium', currentPhase ? 'text-fp-portal-accent-strong' : 'text-muted-foreground')}>
-            {currentPhase?.title ?? (phases.length ? 'All phases complete' : 'No phases planned')}
+          <p className="text-base font-medium text-muted-foreground">
+            {currentPhase ? <PhaseLink phase={currentPhase} /> : phases.length ? 'All phases complete' : 'No phases planned'}
           </p>
           {phaseIndex !== null && <p className={detail}>Phase {phaseIndex} of {phases.length}</p>}
         </Stat>

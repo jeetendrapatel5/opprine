@@ -55,14 +55,14 @@ export function getProjectStatus<T extends Phase>({
   const duration = startDate ? daysUntilDate(targetDeliveryDate, startDate) : null
 
   let hasPhaseDueDates = false
-  let overduePhase: { title: string; daysUntilDue: number } | null = null
+  let overduePhase: { phase: T; daysUntilDue: number } | null = null
   for (const phase of ordered) {
     const daysUntilDue = daysUntilDate(phase.dueDate, now)
     if (daysUntilDue === null) continue
     hasPhaseDueDates = true
     if (phase.status !== 'COMPLETED' && daysUntilDue < 0 &&
         (!overduePhase || daysUntilDue < overduePhase.daysUntilDue)) {
-      overduePhase = { title: phase.title, daysUntilDue }
+      overduePhase = { phase, daysUntilDue }
     }
   }
 
