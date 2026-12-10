@@ -1,13 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Link2, Check } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 export default function CopyLinkButton({ url }) {
   const [copied, setCopied] = useState(false)
 
   if (!url) {
-    return <span className="text-fp-text-tertiary text-xs">—</span>
+    return <span className="text-fp-text-secondary text-xs">—</span>
   }
 
   async function handleCopy() {
@@ -21,12 +21,14 @@ export default function CopyLinkButton({ url }) {
   }
 
   return (
-    <button
+    <Button
+      type="button"
+      variant="link"
+      size="xs"
       onClick={handleCopy}
-      className="inline-flex items-center gap-1.5 text-xs font-medium text-fp-text-secondary hover:text-fp-accent-hover transition-colors"
+      className="fp-dark-popover -mt-1 h-7 cursor-pointer px-0 text-fp-accent-hover underline"
     >
-      {copied ? <Check className="w-3.5 h-3.5 text-fp-accent" /> : <Link2 className="w-3.5 h-3.5" />}
-      {copied ? 'Copied' : 'Copy link'}
-    </button>
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy link'}</span>
+    </Button>
   )
 }

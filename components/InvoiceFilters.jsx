@@ -2,14 +2,15 @@
 
 import { useState, useEffect, useTransition } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 const TABS = [
   { value: 'all', label: 'All' },
-  { value: 'paid', label: 'Paid' },
-  { value: 'unpaid', label: 'Unpaid' },
   { value: 'reported', label: 'Payment reported' },
   { value: 'overdue', label: 'Overdue' },
+  { value: 'unpaid', label: 'Unpaid' },
+  { value: 'paid', label: 'Paid' },
   { value: 'cancelled', label: 'Cancelled' },
 ]
 
@@ -40,37 +41,35 @@ export default function InvoiceFilters({ activeStatus, activeQuery, counts }) {
   }
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full">
-      <div className="flex items-center gap-1 overflow-x-auto">
+    <div className="flex flex-col items-start gap-2 @min-[52rem]:flex-row @min-[52rem]:items-center">
+      <Input
+        type="search"
+        aria-label="Search invoices"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Search invoices…"
+        className="fp-dark-popover h-9 w-full border-fp-text-secondary/55 bg-fp-surface px-3 text-fp-text-primary shadow-none placeholder:text-fp-text-secondary focus-visible:border-fp-accent focus-visible:ring-fp-accent/40 @sm:w-56 @min-[52rem]:shrink-0"
+      />
+      <div role="group" aria-label="Invoice status" className="flex flex-wrap items-center gap-1">
         {TABS.map((tab) => {
           const isActive = activeStatus === tab.value
+          const count = counts?.[tab.value] ?? 0
+          const needsAttention = count > 0 && (tab.value === 'reported' || tab.value === 'overdue')
           return (
-            <button
+            <Button
               key={tab.value}
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={isActive}
               onClick={() => setStatus(tab.value)}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-fp-accent/8 text-fp-accent-hover border border-fp-accent/20'
-                  : 'text-fp-text-secondary border border-transparent hover:text-fp-text-primary hover:bg-fp-surface'
-              }`}
+              className="fp-dark-popover cursor-pointer gap-1 rounded-md border border-transparent px-2 text-fp-text-secondary hover:bg-fp-surface hover:text-fp-text-primary focus-visible:ring-fp-accent/50 aria-pressed:border-fp-accent/30 aria-pressed:bg-fp-accent-muted aria-pressed:text-fp-accent-hover"
             >
-              {tab.label}
-              <span className={isActive ? 'text-fp-accent-hover text-xs' : 'text-fp-text-tertiary text-xs'}>
-                {counts?.[tab.value] ?? 0}
-              </span>
-            </button>
+              <span className={needsAttention ? 'text-fp-warning' : undefined}>{tab.label}</span>
+              <span className="tabular-nums">{count}</span>
+            </Button>
           )
         })}
-      </div>
-
-      <div className="relative sm:ml-auto sm:w-64">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-fp-text-tertiary" />
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search invoices…"
-          className="w-full bg-fp-surface border border-fp-border rounded-lg pl-8 pr-3 py-2 text-sm text-fp-text-primary placeholder:text-fp-text-tertiary focus:outline-none focus:ring-2 focus:ring-fp-accent/30"
-        />
       </div>
     </div>
   )

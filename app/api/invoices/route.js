@@ -6,6 +6,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
 import { invoiceShareUrl } from '@/lib/invoice-payment-links'
 import { invoiceCheckoutMode } from '@/lib/invoice-payments'
+import { getNextInvoiceNumber } from '@/lib/invoice-number'
 
 export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
@@ -42,7 +43,7 @@ export const POST = withActiveSubscription(async (request, _context, { session, 
       const existingCount = await tx.invoice.count({ where: { projectId, project: { workspaceId } } })
       const saved = await tx.invoice.create({
         data: {
-          number: `INV-${String(existingCount + 1).padStart(3, '0')}`,
+          number: getNextInvoiceNumber(existingCount),
           amount: value,
           currency: currency.toUpperCase(),
           status: 'UNPAID',

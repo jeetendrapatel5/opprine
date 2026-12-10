@@ -12,19 +12,7 @@ import { can } from '@/lib/project-permissions'
 import { ownerPaymentReportSelect } from '@/lib/invoice-payment-reports'
 import PaymentReportReview from '@/components/dashboard/invoices/PaymentReportReview'
 import ExportCsvButton from '@/components/ExportCsvButton'
-import {
-  Receipt,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  XCircle,
-  TrendingUp,
-  TrendingDown,
-} from 'lucide-react'
-
 export const dynamic = 'force-dynamic'
-
-// ── Helpers ──────────────────────────────────────────────────────────────
 
 function isOverdue(invoice, now) {
   return invoice.status === 'UNPAID' && invoice.dueDate && new Date(invoice.dueDate) < now
@@ -62,7 +50,7 @@ function getMonthlyBuckets(invoices, now, monthsBack = 6) {
   return buckets
 }
 
-function formatCurrency(amount, currency = 'USD') {
+function formatCurrency(amount, currency) {
   try {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -79,150 +67,89 @@ function formatDate(date) {
   return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-// ── Presentational pieces (server-rendered, no interactivity needed) ─────
+const STATUSES = {
+  PAID: { label: 'Paid', tone: 'text-fp-text-primary' },
+  UNPAID: { label: 'Unpaid', tone: 'text-fp-text-secondary' },
+  PAYMENT_REPORTED: { label: 'Payment reported', tone: 'text-fp-warning' },
+  CANCELLED: { label: 'Cancelled', tone: 'text-fp-text-secondary' },
+  OVERDUE: { label: 'Overdue', tone: 'text-fp-warning' },
+}
+
+const COLUMNS = [
+  { label: 'Invoice', width: 'w-28 @3xl:w-[18%]' },
+  { label: 'Client' },
+  { label: 'Amount', width: 'w-22 @3xl:w-[13%]', align: 'text-right' },
+  { label: 'Status', width: 'w-36 @3xl:w-[16%]' },
+  { label: 'Due', width: 'w-16 @3xl:w-[9%]' },
+  { label: 'Actions', width: 'w-22 @3xl:w-[10%]', align: 'text-right' },
+]
+
+const INVOICE_AMOUNT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const ROW_CELL = 'px-2 py-3 align-top @sm:px-3'
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-fp-accent'
 
 function Metric({ label, value, delta, warn }) {
   return (
-    <div className="sm:px-6">
-      <p className="text-fp-text-secondary text-xs font-semibold uppercase tracking-widest mb-2">
-        {label}
-      </p>
-      <p
-        className={`font-mono text-2xl sm:text-[28px] tracking-tight ${
-          warn ? 'text-fp-warning' : 'text-fp-text-primary'
-        }`}
-      >
-        {value}
-      </p>
+    <div className="min-w-0 bg-fp-base px-3 py-2 @sm:px-4">
+      <dt className="text-xs font-medium text-fp-text-secondary">{label}</dt>
+      <dd className={`mt-1 font-mono text-base leading-5 font-medium tabular-nums wrap-anywhere @3xl:text-lg @3xl:leading-6 ${warn ? 'text-fp-warning' : 'text-fp-text-primary'}`}>
+        <bdi>{value}</bdi>
+      </dd>
       {typeof delta === 'number' && (
-        <p
-          className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium ${
-            delta >= 0 ? 'text-fp-accent-hover' : 'text-fp-text-tertiary'
-          }`}
-        >
-          {delta >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-          {Math.abs(delta).toFixed(0)}% vs last month
-        </p>
+        <dd className="mt-1 text-xs tabular-nums text-fp-text-secondary">
+          {delta > 0 ? '+' : ''}{delta.toFixed(0)}% vs last month
+        </dd>
       )}
     </div>
   )
 }
 
 function RevenueTrend({ buckets, currency }) {
-  const max = Math.max(...buckets.map((b) => b.total), 1)
-  const hasData = buckets.some((b) => b.total > 0)
-  const width = 640
-  const height = 140
-  const gap = 18
-  const barWidth = (width - gap * (buckets.length - 1)) / buckets.length
+  const max = Math.max(...buckets.map((bucket) => bucket.total), 1)
 
   return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${width} ${height + 26}`} className="w-full h-auto" preserveAspectRatio="xMidYMid meet">
-        <line x1="0" y1={height} x2={width} y2={height} className="stroke-fp-border" strokeWidth="1" />
-        {buckets.map((b, i) => {
-          const x = i * (barWidth + gap)
-          const barHeight = hasData ? Math.max((b.total / max) * (height - 10), b.total > 0 ? 4 : 0) : 0
-          const isCurrent = i === buckets.length - 1
+    <figure className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 border-t border-fp-border px-3 py-2 @sm:px-4 @min-[54rem]:grid-cols-1 @min-[54rem]:gap-1 @min-[54rem]:border-t-0 @min-[54rem]:border-l">
+      <figcaption className="text-xs font-medium text-fp-text-secondary">Last 6 months</figcaption>
+      <ul aria-label="Monthly revenue" className="grid max-w-72 grid-cols-6 gap-1">
+        {buckets.map((bucket, index) => {
+          const isCurrent = index === buckets.length - 1
+          const amount = formatCurrency(bucket.total, currency)
           return (
-            <g key={b.key}>
-              <title>{`${b.label} — ${formatCurrency(b.total, currency)}`}</title>
-              <rect
-                x={x}
-                y={height - barHeight}
-                width={barWidth}
-                height={barHeight}
-                rx="3"
-                className={isCurrent ? 'fill-fp-accent' : 'fill-fp-text-tertiary/15'}
-              />
-              <text
-                x={x + barWidth / 2}
-                y={height + 18}
-                textAnchor="middle"
-                className={
-                  isCurrent
-                    ? 'fill-fp-text-primary text-[11px] font-medium'
-                    : 'fill-fp-text-tertiary text-[11px]'
-                }
-              >
-                {b.label}
-              </text>
-            </g>
+            <li key={bucket.key} title={`${bucket.label} · ${amount}`} className="min-w-0 text-center">
+              <div aria-hidden="true" className="flex h-4 items-end justify-center border-b border-fp-text-secondary/30 @sm:h-6">
+                <div
+                  className={`w-3/5 max-w-6 rounded-t-sm ${isCurrent ? 'bg-fp-accent' : 'bg-fp-text-secondary/60'}`}
+                  style={{ height: `${(bucket.total / max) * 100}%`, minHeight: bucket.total > 0 ? 2 : 0 }}
+                />
+              </div>
+              <span className={`mt-1 block text-xs ${isCurrent ? 'font-medium text-fp-text-primary' : 'text-fp-text-secondary'}`}>
+                {bucket.label}
+              </span>
+              <span className="sr-only"> {amount}</span>
+            </li>
           )
         })}
-      </svg>
-      {!hasData && (
-        <p className="absolute inset-0 flex items-center justify-center text-sm text-fp-text-tertiary pb-6">
-          No revenue recorded yet
-        </p>
-      )}
-    </div>
+      </ul>
+    </figure>
   )
 }
 
-function StatusIndicator({ invoice, overdue }) {
-  if (invoice.status === 'PAYMENT_REPORTED') {
-    return <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fp-warning">
-      <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Payment reported
-    </span>
-  }
-  if (invoice.status === 'PAID') {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fp-accent-hover">
-        <CheckCircle2 className="w-3.5 h-3.5" />
-        Paid
-      </span>
-    )
-  }
-  if (invoice.status === 'CANCELLED') {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm text-fp-text-tertiary">
-        <XCircle className="w-3.5 h-3.5" />
-        Cancelled
-      </span>
-    )
-  }
-  if (overdue) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fp-warning">
-        <AlertCircle className="w-3.5 h-3.5" />
-        Overdue
-      </span>
-    )
-  }
+function InvoiceEmptyState({ hasInvoices, hasProjects }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm text-fp-text-secondary">
-      <Clock className="w-3.5 h-3.5" />
-      Unpaid
-    </span>
-  )
-}
-
-function EmptyState() {
-  return (
-    <div className="border border-dashed border-fp-border rounded-xl py-16 flex flex-col items-center justify-center">
-      <div className="w-10 h-10 rounded-xl bg-fp-surface border border-fp-border flex items-center justify-center mb-4">
-        <Receipt className="w-5 h-5 text-fp-text-tertiary" />
-      </div>
-      <p className="text-fp-text-primary text-sm font-medium mb-1">No invoices yet</p>
-      <p className="text-fp-text-tertiary text-xs text-center max-w-[260px]">
-        Create an invoice once a milestone is ready to bill. Your client gets a secure payment
-        link — no account required.
+    <div className="rounded-md border border-fp-border px-4 py-5">
+      <p className="text-sm font-medium text-fp-text-primary">
+        {hasInvoices ? 'No matching invoices' : 'No invoices yet'}
+      </p>
+      <p className="mt-1 text-sm text-fp-text-secondary">
+        {hasInvoices
+          ? 'Try a different search or status.'
+          : hasProjects
+            ? 'Use New invoice to bill a client.'
+            : 'Create a project before adding an invoice.'}
       </p>
     </div>
   )
 }
-
-function NoResultsState() {
-  return (
-    <div className="border border-dashed border-fp-border rounded-xl py-14 flex flex-col items-center justify-center">
-      <p className="text-fp-text-primary text-sm font-medium mb-1">No matching invoices</p>
-      <p className="text-fp-text-tertiary text-xs">Try a different status or search term.</p>
-    </div>
-  )
-}
-
-// ── Page ───────────────────────────────────────────────────────────────
 
 export default async function InvoicesPage({ searchParams }) {
   const session = await getServerSession(authOptions)
@@ -254,6 +181,7 @@ export default async function InvoicesPage({ searchParams }) {
       select: {
         id: true,
         name: true,
+        _count: { select: { invoices: true } },
         milestones: { select: { id: true, title: true }, orderBy: { order: 'asc' } },
       },
       orderBy: { name: 'asc' },
@@ -265,8 +193,7 @@ export default async function InvoicesPage({ searchParams }) {
   const overdueAll = invoices.filter((i) => isOverdue(i, now))
   const unpaidNotOverdueAll = invoices.filter((i) => i.status === 'UNPAID' && !isOverdue(i, now))
 
-  // Revenue figures are computed in whichever currency most of the
-  // freelancer's invoices use — mixing currencies in one sum would lie.
+  // Totals and the chart use the most common invoice currency.
   const dominantCurrency = getDominantCurrency(invoices)
   const primaryInvoices = invoices.filter((i) => i.currency === dominantCurrency)
   const otherCurrencyCount = invoices.length - primaryInvoices.length
@@ -334,149 +261,115 @@ export default async function InvoicesPage({ searchParams }) {
     )
   }
 
-  let subtitle
-  if (invoices.length === 0) {
-    subtitle = "Create your first invoice once you're ready to bill a client."
-  } else if (overdueAll.length > 0) {
-    subtitle = `${overdueAll.length} invoice${overdueAll.length > 1 ? 's' : ''} overdue and waiting on clients.`
-  } else if (unpaidNotOverdueAll.length > 0) {
-    subtitle = `${unpaidNotOverdueAll.length} invoice${unpaidNotOverdueAll.length > 1 ? 's' : ''} awaiting payment.`
-  } else if (statusCounts.reported > 0) {
-    subtitle = `${statusCounts.reported} payment report${statusCounts.reported === 1 ? '' : 's'} awaiting review.`
-  } else {
-    subtitle = 'All invoices are settled. Nice work.'
-  }
-
-  const nextInvoiceNumber = `INV-${String(invoices.length + 1).padStart(3, '0')}`
-
   return (
-    <div>
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4 pb-7">
-        <div className="pt-2">
-          <h1 className="font-sans text-2xl font-medium text-fp-text-secondary">Invoices</h1>
-          <p className="text-fp-text-secondary text-sm mt-2">{subtitle}</p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0 pt-3">
+    <div className="@container w-full min-w-0">
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-3 @sm:mb-4">
+        <h1 className="text-2xl leading-8 font-semibold tracking-tight text-fp-text-primary">Invoices</h1>
+        <div className="flex flex-wrap items-center gap-2">
           <ExportCsvButton invoices={filteredInvoices} />
-          <NewInvoiceModal projects={projects} nextNumber={nextInvoiceNumber} bankCurrency={bankCurrency} />
+          <NewInvoiceModal projects={projects} bankCurrency={bankCurrency} />
         </div>
-      </div>
+      </header>
 
-      {/* Revenue panel — the page's hero: a compact ledger, not a stat-card grid */}
-      <section className="border border-fp-border rounded-2xl bg-fp-surface/40 px-5 sm:px-7 py-6 mb-8">
-        <div className="flex items-center justify-between mb-6 gap-3">
-          <h2 className="text-fp-text-secondary text-xs font-semibold uppercase tracking-widest">
-            Revenue
-          </h2>
+      <section aria-label="Revenue" className="mb-3 grid rounded-md border border-fp-border @sm:mb-5 @min-[54rem]:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className="min-w-0">
+          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-t-md bg-fp-border @min-[38rem]:grid-cols-4 @min-[54rem]:rounded-tr-none">
+            <Metric label="Total revenue" value={formatCurrency(totalRevenue, dominantCurrency)} />
+            <Metric label="This month" value={formatCurrency(thisMonthRevenue, dominantCurrency)} delta={momChange} />
+            <Metric label="Outstanding" value={formatCurrency(outstanding, dominantCurrency)} />
+            <Metric label="Overdue" value={formatCurrency(overdueAmount, dominantCurrency)} warn={overdueAmount > 0} />
+          </dl>
           {otherCurrencyNote && (
-            <p className="text-fp-text-tertiary text-xs text-right">{otherCurrencyNote}</p>
+            <p className="border-t border-fp-border px-3 py-1 text-xs text-fp-text-secondary @sm:px-4">
+              {otherCurrencyNote}
+            </p>
           )}
         </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-6 gap-x-4 sm:gap-0 sm:divide-x sm:divide-fp-border">
-          <Metric label="Total Revenue" value={formatCurrency(totalRevenue, dominantCurrency)} />
-          <Metric
-            label="This Month"
-            value={formatCurrency(thisMonthRevenue, dominantCurrency)}
-            delta={momChange}
-          />
-          <Metric label="Outstanding" value={formatCurrency(outstanding, dominantCurrency)} />
-          <Metric
-            label="Overdue"
-            value={formatCurrency(overdueAmount, dominantCurrency)}
-            warn={overdueAll.length > 0}
-          />
-        </div>
-
-        <div className="mt-8 pt-6 border-t border-fp-border">
-          <p className="text-fp-text-tertiary text-xs mb-4">Last 6 months</p>
-          <RevenueTrend buckets={monthlyBuckets} currency={dominantCurrency} />
-        </div>
+        <RevenueTrend buckets={monthlyBuckets} currency={dominantCurrency} />
       </section>
 
-      {/* Toolbar */}
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-fp-text-secondary text-xs font-semibold uppercase tracking-widest">
-          All Invoices
-        </h2>
-      </div>
-      <div className="mb-4">
+      <div className="mb-3">
         <InvoiceFilters activeStatus={statusFilter} activeQuery={query} counts={statusCounts} />
       </div>
 
-      {/* Table */}
-      {invoices.length === 0 ? (
-        <EmptyState />
-      ) : filteredInvoices.length === 0 ? (
-        <NoResultsState />
+      {filteredInvoices.length === 0 ? (
+        <InvoiceEmptyState hasInvoices={invoices.length > 0} hasProjects={projects.length > 0} />
       ) : (
-        <div className="border border-fp-border rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-fp-border bg-fp-surface/60">
-                  <th className="text-left font-semibold text-fp-text-secondary text-xs uppercase tracking-widest px-5 py-3">
-                    Invoice
-                  </th>
-                  <th className="text-left font-semibold text-fp-text-secondary text-xs uppercase tracking-widest px-5 py-3">
-                    Client
-                  </th>
-                  <th className="text-right font-semibold text-fp-text-secondary text-xs uppercase tracking-widest px-5 py-3">
-                    Amount
-                  </th>
-                  <th className="text-left font-semibold text-fp-text-secondary text-xs uppercase tracking-widest px-5 py-3">
-                    Status
-                  </th>
-                  <th className="text-left font-semibold text-fp-text-secondary text-xs uppercase tracking-widest px-5 py-3">
-                    Due
-                  </th>
-                  <th className="text-right font-semibold text-fp-text-secondary text-xs uppercase tracking-widest px-5 py-3">
-                    Actions
-                  </th>
+        <>
+          <p className="mb-2 text-xs text-fp-text-secondary @min-[40.125rem]:hidden">
+            Scroll the table for status, due dates, and actions.
+          </p>
+          <div
+            role="region"
+            aria-label="Invoice list"
+            tabIndex={0}
+            className={`relative w-full overflow-x-auto rounded-md border border-fp-border [scrollbar-color:var(--color-fp-text-secondary)_var(--color-fp-surface)] [scrollbar-width:thin] focus-visible:outline-offset-2 ${FOCUS}`}
+          >
+            <table className="w-full min-w-[40rem] table-fixed text-sm">
+              <caption className="sr-only">Invoices</caption>
+              <colgroup>
+                {COLUMNS.map(({ label, width }) => <col key={label} className={width} />)}
+              </colgroup>
+              <thead className="border-b border-fp-border bg-fp-surface">
+                <tr>
+                  {COLUMNS.map(({ label, align = 'text-left' }) => (
+                    <th key={label} scope="col" className={`px-2 py-2 text-xs font-medium text-fp-text-secondary @sm:px-3 ${align}`}>
+                      {label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-fp-border">
-                {filteredInvoices.map((inv) => {
-                  const overdue = isOverdue(inv, now)
+                {filteredInvoices.map((invoice) => {
+                  const overdue = isOverdue(invoice, now)
+                  const status = STATUSES[overdue ? 'OVERDUE' : invoice.status] ?? STATUSES.UNPAID
+                  const report = invoice.status === 'PAYMENT_REPORTED' && invoice.paymentReports?.[0]
                   return (
-                    <tr key={inv.id} className="hover:bg-fp-surface/50 transition-colors">
-                      <td className="px-5 py-4 align-top">
-                        <p className="font-mono text-fp-text-primary text-sm">{inv.number}</p>
-                        {inv.bankTransferReference && (
-                          <p className="mt-0.5 text-xs text-fp-text-secondary">Reference {inv.bankTransferReference}</p>
-                        )}
-                        {inv.milestone && (
-                          <p className="text-fp-text-tertiary text-xs mt-0.5">{inv.milestone.title}</p>
-                        )}
-                      </td>
-                      <td className="px-5 py-4 align-top">
-                        <p className="text-fp-text-primary text-sm">
-                          {inv.project?.client?.name ?? '—'}
+                    <tr key={invoice.id} className="hover:bg-fp-surface/40 focus-within:bg-fp-surface/40">
+                      <th scope="row" className={`${ROW_CELL} text-left font-normal`}>
+                        <p className="font-mono font-medium tabular-nums wrap-anywhere text-fp-text-primary">
+                          <bdi>{invoice.number}</bdi>
                         </p>
-                        <p className="text-fp-text-tertiary text-xs mt-0.5">{inv.project?.name}</p>
+                        {invoice.bankTransferReference && (
+                          <p className="mt-1 text-xs wrap-anywhere text-fp-text-secondary">
+                            Reference <bdi className="tabular-nums">{invoice.bankTransferReference}</bdi>
+                          </p>
+                        )}
+                        {invoice.milestone && (
+                          <p className="mt-1 text-xs wrap-anywhere text-fp-text-secondary"><bdi>{invoice.milestone.title}</bdi></p>
+                        )}
+                      </th>
+                      <td className={ROW_CELL}>
+                        <p className="font-medium wrap-anywhere text-fp-text-primary">
+                          <bdi>{invoice.project?.client?.name ?? '—'}</bdi>
+                        </p>
+                        <p className="mt-1 text-xs wrap-anywhere text-fp-text-secondary"><bdi>{invoice.project?.name}</bdi></p>
                       </td>
-                      <td className="px-5 py-4 align-top text-right font-mono tabular-nums text-fp-text-primary">
-                        {formatCurrency(inv.amount, inv.currency)}
+                      <td className={`${ROW_CELL} text-right font-mono tabular-nums wrap-anywhere text-fp-text-primary`}>
+                        <bdi>{INVOICE_AMOUNT.format(invoice.amount)}</bdi>
+                        <bdi className="mt-1 block text-xs text-fp-text-secondary">{invoice.currency}</bdi>
                       </td>
-                      <td className="px-5 py-4 align-top">
-                        <StatusIndicator invoice={inv} overdue={overdue} />
-                        {inv.status === 'PAYMENT_REPORTED' && inv.paymentReports?.[0] && (
-                          <PaymentReportReview key={inv.paymentReports[0].id}
-                            invoiceId={inv.id} workspaceId={workspaceId} report={inv.paymentReports[0]} />
+                      <td className={ROW_CELL}>
+                        <span className={`font-medium ${status.tone}`}>{status.label}</span>
+                        {report && (
+                          <details key={report.id} className="mt-1">
+                            <summary
+                              aria-label={`Review payment for ${invoice.number}`}
+                              className={`w-fit cursor-pointer rounded-sm py-1 text-xs font-medium text-fp-accent-hover underline underline-offset-4 ${FOCUS}`}
+                            >
+                              Review payment
+                            </summary>
+                            <PaymentReportReview invoiceId={invoice.id} workspaceId={workspaceId} report={report} />
+                          </details>
                         )}
                       </td>
-                      <td className="px-5 py-4 align-top text-sm">
-                        {inv.dueDate ? (
-                          <span className={overdue ? 'text-fp-warning font-medium' : 'text-fp-text-secondary'}>
-                            {formatDate(inv.dueDate)}
-                          </span>
-                        ) : (
-                          <span className="text-fp-text-tertiary">—</span>
-                        )}
+                      <td className={`${ROW_CELL} whitespace-nowrap tabular-nums ${overdue ? 'font-medium text-fp-warning' : 'text-fp-text-secondary'}`}>
+                        {invoice.dueDate ? (
+                          <time dateTime={new Date(invoice.dueDate).toISOString().slice(0, 10)}>{formatDate(invoice.dueDate)}</time>
+                        ) : '—'}
                       </td>
-                      <td className="px-5 py-4 align-top text-right">
-                        <CopyLinkButton url={inv.stripePaymentLinkUrl ?? invoiceShareUrl(inv.project.client?.magicToken, inv.id)} />
+                      <td className={`${ROW_CELL} text-right`}>
+                        <CopyLinkButton url={invoice.stripePaymentLinkUrl ?? invoiceShareUrl(invoice.project.client?.magicToken, invoice.id)} />
                       </td>
                     </tr>
                   )
@@ -484,7 +377,7 @@ export default async function InvoicesPage({ searchParams }) {
               </tbody>
             </table>
           </div>
-        </div>
+        </>
       )}
     </div>
   )
