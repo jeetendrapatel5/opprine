@@ -8,7 +8,8 @@ import { can } from '@/lib/project-permissions'
 import { getOpenRequestSummaries } from '@/lib/client-request-ledger'
 import NewProjectModal from '@/components/NewProjectModal'
 import ProjectCard from '@/components/ProjectCard'
-import { Briefcase, ChevronDown, ChevronRight, Lock } from 'lucide-react'
+import WaitingOnClients from '@/components/dashboard/WaitingOnClients'
+import { Briefcase, ChevronRight, Lock } from 'lucide-react'
 
 
 export const dynamic = 'force-dynamic'
@@ -17,8 +18,6 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const daysSince = (date) => Math.floor((Date.now() - new Date(date).getTime()) / DAY_MS)
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// attention panel row: project with a milestone in review and/or client requests
-// still waiting on the client; links to the project
 function AttentionRow({ project, requests }) {
   const inReview = (project.milestones ?? []).filter(
     (milestone) => milestone.status === 'IN_REVIEW'
@@ -30,14 +29,12 @@ function AttentionRow({ project, requests }) {
     <li>
       <Link
         href={`/dashboard/projects/${project.id}`}
-        className="grid min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-4 py-3 transition-colors duration-200 ease-out hover:bg-fp-raised active:bg-fp-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fp-accent motion-reduce:transition-none @lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] @lg:items-center @lg:px-6"
+        className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-4 py-3 hover:bg-fp-surface active:bg-fp-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fp-accent"
       >
-        <p className="min-w-0 wrap-anywhere text-sm font-medium text-fp-text-primary">
-          {project.name}
-        </p>
-        <div className="col-span-2 col-start-1 min-w-0 space-y-1 text-xs leading-5 text-fp-text-secondary @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+        <div className="min-w-0 space-y-1 wrap-anywhere text-xs text-fp-text-secondary">
+          <p className="text-sm font-medium text-fp-text-primary">{project.name}</p>
           {(first || !requests) && (
-            <p className="wrap-anywhere">
+            <p>
               <span className="font-medium">Approval pending</span>
               {' · '}{first?.title ?? 'Untitled milestone'}
               {rest.length > 0 && (
@@ -49,16 +46,12 @@ function AttentionRow({ project, requests }) {
           )}
           {requests && (
             <p className="tabular-nums">
-              <span className="font-medium">{plural(requests.openCount, 'client request')}</span>
+              <span className="font-medium">{plural(requests.openCount, 'client request')} pending</span>
               {waitingDays >= 1 && ` · Oldest open for ${plural(waitingDays, 'day')}`}
             </p>
           )}
         </div>
-        <ChevronRight
-          className="col-start-2 row-start-1 size-4 self-center text-fp-text-secondary @lg:col-start-3"
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
+        <ChevronRight className="size-4 shrink-0 text-fp-text-secondary" aria-hidden="true" />
       </Link>
     </li>
   )
@@ -171,25 +164,7 @@ export default async function DashboardPage() {
       </section>
 
       {attentionCount > 0 && (
-        <details className="group/panel @container overflow-hidden rounded-xl border border-fp-text-tertiary/15 bg-fp-surface">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors duration-200 ease-out group-open/panel:rounded-b-none hover:bg-fp-raised active:bg-fp-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fp-accent motion-reduce:transition-none @lg:px-6 [&::-webkit-details-marker]:hidden">
-            <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fp-text-primary">
-              <span className="size-2 shrink-0 rounded-full bg-fp-warning" aria-hidden="true" />
-              Waiting on clients
-            </span>
-
-            <span className="flex shrink-0 items-center gap-3 text-fp-text-secondary">
-              <span className="text-xs font-medium tabular-nums">
-                {plural(attentionCount, 'project')}
-              </span>
-              <ChevronDown
-                className="size-4 group-open/panel:rotate-180 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-            </span>
-          </summary>
-
+        <WaitingOnClients countLabel={plural(attentionCount, 'project')}>
           <ul role="list" className="divide-y divide-fp-text-tertiary/25 border-t border-fp-text-tertiary/25">
             {projectsNeedingAttention.map((project) => (
               <AttentionRow
@@ -199,7 +174,7 @@ export default async function DashboardPage() {
               />
             ))}
           </ul>
-        </details>
+        </WaitingOnClients>
       )}
 
       <section className="space-y-4">

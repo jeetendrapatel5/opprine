@@ -101,7 +101,7 @@ export default function NewProjectModal({ userId }) {
               The custom scrollbar styling has moved onto the form for that reason.
           */}
           <div className="
-            relative z-10 w-full max-w-md
+            relative z-10 w-full max-w-lg
             bg-fp-raised border border-fp-border rounded-xl shadow-2xl
             max-h-[90vh] overflow-hidden
             flex flex-col
@@ -152,12 +152,12 @@ export default function NewProjectModal({ userId }) {
 
               {/* ── Project details ── */}
               <div className="space-y-4">
-                <p className="text-fp-text-tertiary text-[11px] font-bold uppercase tracking-widest">
+                <p className="text-fp-text-tertiary text-[10px] font-bold uppercase tracking-widest">
                   Project Details
                 </p>
 
                 <div>
-                  <label className="block text-fp-text-secondary text-md font-medium mb-1.5">
+                  <label className="block text-fp-text-secondary text-sm font-medium mb-1.5">
                     Project Name
                   </label>
                   <input
@@ -177,7 +177,7 @@ export default function NewProjectModal({ userId }) {
                 </div>
 
                 <div>
-                  <label className="block text-fp-text-secondary text-md font-medium mb-1.5">
+                  <label className="block text-fp-text-secondary text-sm font-medium mb-1.5">
                     Description
                     <span className="text-fp-text-tertiary font-normal ml-1">(optional)</span>
                   </label>
@@ -202,7 +202,7 @@ export default function NewProjectModal({ userId }) {
               </div>
 
               <div>
-                <label htmlFor={startDateId} className="block text-fp-text-secondary text-md font-medium mb-1.5">
+                <label htmlFor={startDateId} className="block text-fp-text-secondary text-sm font-medium mb-1.5">
                   Start date
                 </label>
                 <Input
@@ -248,12 +248,12 @@ export default function NewProjectModal({ userId }) {
 
               {/* ── Client details ── */}
               <div className="space-y-4">
-                <p className="text-fp-text-tertiary text-[11px] font-bold uppercase tracking-widest">
+                <p className="text-fp-text-tertiary text-[10px] font-bold uppercase tracking-widest">
                   Client Details
                 </p>
 
                 <div>
-                  <label className="block text-fp-text-secondary text-md font-medium mb-1.5">
+                  <label className="block text-fp-text-secondary text-sm font-medium mb-1.5">
                     Client Name
                   </label>
                   <input
@@ -273,7 +273,7 @@ export default function NewProjectModal({ userId }) {
                 </div>
 
                 <div>
-                  <label className="block text-fp-text-secondary text-md font-medium mb-1.5">
+                  <label className="block text-fp-text-secondary text-sm font-medium mb-1.5">
                     Client Email
                   </label>
                   <input

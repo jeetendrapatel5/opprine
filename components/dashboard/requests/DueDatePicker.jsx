@@ -48,7 +48,7 @@ export default function DueDatePicker({
 
   return (
     <div>
-      <span id={labelId} className={cn(labelClass, minimal && 'text-base font-medium normal-case tracking-normal')}>
+      <span id={labelId} className={cn(labelClass, minimal && 'text-base font-medium text-sm normal-case tracking-normal')}>
         {label}
       </span>
       <Popover open={open} onOpenChange={setOpen}>
