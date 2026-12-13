@@ -69,6 +69,7 @@
   --color-fp-portal-accent-hover: #C88A40;
   --color-fp-portal-success:      #2D7D52;
   --color-fp-portal-danger:       #B83232;
+  --color-fp-portal-warning: color-mix(in srgb, var(--color-fp-warning) 45%, var(--color-fp-portal-text-primary));
 
   /* Accessible companions (additive, existing portal tokens are unchanged).
      muted   : small text on white or the page bg, 4.8:1 (tertiary is 3.1:1)
@@ -102,55 +103,97 @@
   --font-mono:  var(--font-geist-mono);
 }
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   PORTAL THEME: cool slate and royal blue
-   The portal opts in by rendering an element with .fp-portal-theme. The scope is
-   :root:has(...) rather than a wrapper class so UI that React portals into <body>
-   (file preview, team popovers) inherits it too. Dashboard and showcase keep the
-   warm values above because they never render that element.
-
-   Roles, not colours:
-     bg / surface / raised  : page, cards and inputs, sunken wells and chips
-     border / border-control: hairlines, and form control edges (3:1)
-     text-*                 : primary > secondary > muted (small text, >= 4.5:1)
-     accent                 : brand blue, primary actions, current state, focus
-     accent-hover / -strong : pressed fill, and blue text on tints (>= 5.8:1)
-     ink-*                  : the dark sidebar and what sits on it
-───────────────────────────────────────────────────────────────────────────── */
+/* Portal tokens also reach overlays mounted directly under the body. */
 :root:has(.fp-portal-theme) {
-  --color-fp-portal-bg:      #F8FAFC;
-  --color-fp-portal-surface: #FFFFFF;
-  --color-fp-portal-raised:  #F1F5F9;
-  --color-fp-portal-border:  #E2E8F0;
-
-  --color-fp-portal-text-primary:   #0F172A;
-  --color-fp-portal-text-secondary: #475569;
-  --color-fp-portal-text-tertiary:  #8190A5;
-  --color-fp-portal-text-muted:     #5B6B82;
-
-  --color-fp-portal-accent:        #2563EB;
-  --color-fp-portal-accent-hover:  #1D4ED8;
-  --color-fp-portal-accent-strong: #1D4ED8;
-  --color-fp-portal-success:       #15803D;
-  --color-fp-portal-danger:        #B91C1C;
-  --color-fp-portal-border-control: #7C8BA1;
-
-  --color-fp-portal-ink:         #0F172A;
-  --color-fp-portal-ink-text:    #F1F5F9;
-  --color-fp-portal-ink-muted:   #94A3B8;
-  --color-fp-portal-ink-accent:  #60A5FA;
-  --color-fp-portal-ink-success: #4ADE80;
-
-  /* Cool, low-opacity shadows: depth without a warm cast. */
-  --shadow-fp-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
-  --shadow-fp-pop:  0 12px 28px -6px rgb(15 23 42 / 0.18), 0 2px 6px 0 rgb(15 23 42 / 0.06);
+  --color-fp-portal-bg: var(--color-white);
+  --color-fp-portal-surface: var(--color-white);
+  --color-fp-portal-ink: var(--color-zinc-50);
+  --color-fp-portal-raised: var(--color-zinc-100);
+  --color-fp-portal-border: var(--color-zinc-200);
+  --color-fp-portal-border-control: var(--color-zinc-500);
+  --color-fp-portal-text-primary: var(--color-zinc-900);
+  --color-fp-portal-text-secondary: var(--color-zinc-600);
+  --color-fp-portal-text-muted: var(--color-zinc-500);
+  --color-fp-portal-text-tertiary: var(--color-fp-portal-text-muted);
+  --color-fp-portal-accent: var(--color-blue-600);
+  --color-fp-portal-accent-strong: var(--color-blue-600);
+  --color-fp-portal-accent-hover: var(--color-blue-600);
+  --color-fp-portal-success: var(--color-green-700);
+  --color-fp-portal-danger: var(--color-red-600);
+  --color-fp-portal-warning: var(--color-amber-600);
+  --color-fp-portal-ink-text: var(--color-fp-portal-text-primary);
+  --color-fp-portal-ink-muted: var(--color-fp-portal-text-muted);
+  --color-fp-portal-ink-accent: var(--color-fp-portal-accent-strong);
+  --color-fp-portal-ink-success: var(--color-fp-portal-success);
+  --shadow-fp-card: none;
+  --font-display: var(--font-geist-sans);
+  --font-body: var(--font-geist-sans);
+  --radius: 0.5rem;
+  --background: var(--color-fp-portal-bg);
+  --foreground: var(--color-fp-portal-text-primary);
+  --card: var(--color-fp-portal-surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--color-fp-portal-surface);
+  --popover-foreground: var(--foreground);
+  --primary: var(--color-fp-portal-accent);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-fp-portal-raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--color-fp-portal-raised);
+  --muted-foreground: var(--color-fp-portal-text-muted);
+  --accent: var(--color-fp-portal-raised);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--color-fp-portal-danger);
+  --border: var(--color-fp-portal-border);
+  --input: var(--color-fp-portal-border-control);
+  --ring: var(--color-fp-portal-accent-strong);
 }
 
-/* Overscroll and short pages show the portal background, not the app default. */
+:root.dark:has(.fp-portal-theme) {
+  --color-fp-portal-bg: var(--color-zinc-950);
+  --color-fp-portal-surface: var(--color-zinc-950);
+  --color-fp-portal-ink: var(--color-zinc-900);
+  --color-fp-portal-raised: var(--color-zinc-800);
+  --color-fp-portal-border: var(--color-zinc-700);
+  --color-fp-portal-border-control: var(--color-zinc-400);
+  --color-fp-portal-text-primary: var(--color-zinc-50);
+  --color-fp-portal-text-secondary: var(--color-zinc-300);
+  --color-fp-portal-text-muted: var(--color-zinc-400);
+  --color-fp-portal-accent-strong: var(--color-blue-400);
+  --color-fp-portal-success: var(--color-green-400);
+  --color-fp-portal-danger: var(--color-red-400);
+  --color-fp-portal-warning: var(--color-amber-400);
+}
+
 :root:has(.fp-portal-theme) body {
   background-color: var(--color-fp-portal-bg);
+  color: var(--color-fp-portal-text-primary);
+  font-family: var(--font-geist-sans), sans-serif;
 }
 
+:root:has(.fp-portal-theme) :is([data-slot="sheet-overlay"], [data-slot="alert-dialog-overlay"]) {
+  animation: none;
+}
+
+.fp-portal-theme :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: var(--radius);
+}
+
+.fp-portal-theme .fp-rise {
+  animation: none;
+}
+
+@keyframes fp-overview-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fp-overview-segment {
+    transform-origin: left;
+    animation: fp-overview-fill 400ms ease-out both;
+  }
+}
 /* ─────────────────────────────────────────────────────────────────────────────
    SHADCN SYSTEM TOKENS (kept intact — shadcn primitives reference these)
    We override some to match the dark theme used in the dashboard.
@@ -309,5 +352,40 @@
   .fp-rise {
     animation: fp-rise 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
     animation-delay: calc(var(--i, 0) * 50ms);
+  }
+}
+
+/* Thin scrollbars for contained panes and file strips. */
+.fp-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-fp-border) transparent;
+}
+
+.fp-scroll:hover {
+  scrollbar-color: var(--color-fp-text-tertiary) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  .fp-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .fp-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .fp-scroll::-webkit-scrollbar-thumb {
+    background: var(--color-fp-border);
+    border-radius: 9999px;
+  }
+
+  .fp-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--color-fp-text-tertiary);
+  }
+
+  .fp-scroll::-webkit-scrollbar-button {
+    display: none;
   }
 }

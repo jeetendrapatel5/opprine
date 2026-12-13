@@ -37,6 +37,7 @@ const DEFAULT_PERMISSIONS = {
 
 export default function MilestoneManager({
   projectId,
+  onHold = false,
   initialMilestones,
   freelancerName,
   clientName,
@@ -164,6 +165,7 @@ export default function MilestoneManager({
   // Cycles the milestone to the next status per nextStatusMap above.
   // Optimistically updates local state from the API response.
   const handleStatusChange = async (milestoneId, currentStatus) => {
+    if (onHold) return
     if (!canManage) return
     const nextStatus = nextStatusMap[currentStatus]
     setUpdatingId(milestoneId)
@@ -268,7 +270,7 @@ export default function MilestoneManager({
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
-    <div className="bg-fp-surface rounded-xl overflow-hidden">
+    <div className="bg-fp-surface rounded-md overflow-hidden">
 
       {/* ── HEADER ──
           Shows the section title + a live progress bar + completion percentage.
@@ -310,11 +312,11 @@ export default function MilestoneManager({
         )}
       </div>
 
-      <div className="p-5">
+      <div className="py-5">
 
         {/* ── EMPTY STATE ── */}
         {milestones.length === 0 && (
-          <div className="border border-dashed border-fp-border rounded-xl py-10 text-center mb-4">
+          <div className="border border-dashed border-fp-border rounded-xl py-10 text-center mx-5 mb-4">
             {/* Three placeholder dots as a visual stand-in for a milestone list */}
             <div className="flex justify-center gap-1.5 mb-3">
               {[0, 1, 2].map((i) => (
@@ -335,9 +337,10 @@ export default function MilestoneManager({
 
         {/* ── MILESTONE LIST ── */}
         {milestones.length > 0 && (
-          <div className="space-y-2 mb-4">
+          <div className="space-y-2 px-2 sm:px-5 mb-4">
             {milestones.map((milestone) => (
               <MilestoneRow
+                onHold={onHold}
                 key={milestone.id}
                 milestone={milestone}
                 onStatusChange={handleStatusChange}
@@ -383,7 +386,7 @@ export default function MilestoneManager({
             now, matching "view only" in the matrix.
         ── */}
         {milestones.length === 0 && canManage && (
-          <div className="flex gap-2 mb-2">
+          <div className="flex gap-2 mx-5 mb-2">
             <select
               value={selectedTemplateKey}
               onChange={(e) => setSelectedTemplateKey(e.target.value)}
@@ -434,7 +437,7 @@ export default function MilestoneManager({
             the viewer can't manage milestones, instead of a form that
             would just 403 on submit. */}
         {canManage ? (
-          <form onSubmit={handleAdd} className="flex gap-2">
+          <form onSubmit={handleAdd} className="flex gap-2 mx-5">
             <input
               type="text"
               value={newTitle}
@@ -443,7 +446,7 @@ export default function MilestoneManager({
               disabled={isAdding}
               className="
                 flex-1 bg-fp-raised border border-fp-border text-fp-text-primary
-                text-xs rounded-lg px-3 py-2.5
+                text-xs rounded-md px-3 py-2.5
                 placeholder:text-fp-text-tertiary
                 focus:outline-none focus:ring-2 focus:ring-fp-accent/30 focus:border-fp-accent/50
                 disabled:opacity-50 transition-colors duration-150
@@ -468,7 +471,7 @@ export default function MilestoneManager({
           </form>
         ) : (
           milestones.length > 0 && (
-            <div className="flex items-center gap-2 text-[11px] text-fp-text-tertiary px-1">
+            <div className="flex items-center gap-2 text-[11px] text-fp-text-tertiary mx-5 px-1">
               <Lock className="w-3 h-3 shrink-0" />
               You have view-only access to milestones on this project.
             </div>

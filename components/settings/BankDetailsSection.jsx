@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import { Landmark, Eye, EyeOff, Trash2, Star, Loader2, Plus } from 'lucide-react'
 import Field from './Field'
+import PaymentPasswordDialog from './PaymentPasswordDialog'
 
 export default function BankDetailsSection({ bankAccounts: initialAccounts }) {
 
@@ -18,6 +19,7 @@ export default function BankDetailsSection({ bankAccounts: initialAccounts }) {
   const [revealing, setRevealing] = useState(false)
 
   const [error, setError] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
 
   // Reveal an account's real number 
   async function handleReveal(id) {
@@ -66,26 +68,40 @@ export default function BankDetailsSection({ bankAccounts: initialAccounts }) {
   }
 
   // Delete an account
-  async function handleDelete(id) {
-
+  function handleDelete(account) {
+    if (account.isInvoiceAccount) {
+      setDeletingId(account.id)
+      return
+    }
     const ok = window.confirm('Delete this bank account? This cannot be undone.')
-    if (!ok) return
+    if (ok) void deleteAccount(account.id)
+  }
 
+  async function deleteAccount(id, password) {
     setError(null)
     try {
-      const res = await fetch(`/api/bank-accounts/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/bank-accounts/${id}`, {
+        method: 'DELETE',
+        ...(password !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) }),
+      })
       if (!res.ok) {
+        if (res.status === 400 && password === undefined) {
+          setDeletingId(id)
+          return
+        }
         const data = await res.json()
         throw new Error(data.error || 'Could not delete account')
       }
 
       setAccounts((prev) => prev.filter((acc) => acc.id !== id))
+      setDeletingId(null)
 
       if (revealedId === id) {
         setRevealedId(null)
         setRevealedData(null)
       }
     } catch (err) {
+      if (password !== undefined) throw err
       setError(err.message)
     }
   }
@@ -109,7 +125,7 @@ export default function BankDetailsSection({ bankAccounts: initialAccounts }) {
         <div>
           <h2 className="text-base font-semibold text-fp-text-primary">Bank Details</h2>
           <p className="text-sm text-fp-text-secondary mt-0.5">
-            Stored securely and only visible to you.
+            Choose in Payments which saved account clients can view on invoices.
           </p>
         </div>
         {!showAddForm && (
@@ -123,6 +139,11 @@ export default function BankDetailsSection({ bankAccounts: initialAccounts }) {
       </div>
 
       {error && <p className="text-sm text-red-500">{error}</p>}
+      {deletingId && (
+        <PaymentPasswordDialog title="Delete the invoice bank account"
+          description="This removes the saved account and turns off bank transfer for invoices."
+          onConfirm={(password) => deleteAccount(deletingId, password)} onClose={() => setDeletingId(null)} />
+      )}
 
       {/* ── The add form, shown only when toggled open ────────────────── */}
       {showAddForm && (
@@ -212,7 +233,7 @@ export default function BankDetailsSection({ bankAccounts: initialAccounts }) {
                 )}
 
                 <button
-                  onClick={() => handleDelete(account.id)}
+                  onClick={() => handleDelete(account)}
                   title="Delete"
                   className="p-1.5 rounded-lg hover:bg-red-50 text-fp-text-secondary hover:text-red-500"
                 >

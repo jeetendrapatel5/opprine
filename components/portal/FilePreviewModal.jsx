@@ -37,7 +37,7 @@ function ImagePreview({ file }) {
         key={file.url} // remount on file change to avoid a stale-src flash
         src={file.url}
         alt={file.name}
-        className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
+        className="max-h-full max-w-full rounded-lg object-contain"
         style={{ maxHeight: 'calc(100vh - 120px)' }}
       />
     </div>
@@ -155,8 +155,8 @@ export default function FilePreviewModal({ files, activeIndex, onNavigate, onClo
   }`
 
   const arrowButton =
-    `absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full ` +
-    `bg-black/50 text-white backdrop-blur-sm transition-colors duration-150 hover:bg-black/70 focus-visible:outline-white ${focusRing}`
+    `absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md ` +
+    `bg-black/50 text-white transition-colors duration-150 hover:bg-black/70 ${focusRing}`
 
   const modal = (
     <div
@@ -167,7 +167,7 @@ export default function FilePreviewModal({ files, activeIndex, onNavigate, onClo
       aria-label={`Preview: ${file.name}`}
     >
       {/* Clickable backdrop behind the header and footer */}
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
 
       <div className="relative flex h-full w-full flex-col">
         {/* Header */}

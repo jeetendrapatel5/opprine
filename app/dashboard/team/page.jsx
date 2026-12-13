@@ -6,7 +6,7 @@
 // that's wrong; nothing else in this page depends on its own path.
 //
 // Server Component. Fetches everything through the SAME lib functions
-// the API routes use (requireWorkspaceMembership, listWorkspaceMembers,
+// the API routes use (listWorkspaceMembers,
 // listInvites) — called directly here, not through a self-fetch to our
 // own API. A Server Component calling server-side lib code directly is
 // the normal Next.js App Router pattern (see how page.jsx for a single
@@ -15,10 +15,11 @@
 // revoke button) to call from the browser, where direct DB access
 // isn't possible.
 
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
-import { requireWorkspaceMembership, listWorkspaceMembers } from '@/lib/workspace'
+import { listWorkspaceMembers } from '@/lib/workspace'
 import { listInvites, listReceivedInvites } from '@/lib/invites'
 
 import { SectionHeader, PanelCard } from '@/components/dashboard/panel-ui'
@@ -29,13 +30,13 @@ import ReceivedInvitesList from '@/components/dashboard/team/ReceivedInvitesList
 
 export default async function TeamPage() {
   const session = await getServerSession(authOptions)
-  if (!session) redirect('/signin')
+  if (!session?.user?.id) redirect('/signin')
 
   // Throws NotFoundError (→ redirect/error boundary, depending on how
   // your error handling is wired for Server Components) if this user
   // somehow has no workspace — same function every other workspace-
   // aware route already relies on.
-  const membership = await requireWorkspaceMembership(session.user.id)
+  const membership = await requirePaidDashboardWorkspace(session.user.id)
   const canManageTeam = membership.role === 'OWNER' || membership.role === 'ADMIN'
 
   const [members, invites, receivedInvites] = await Promise.all([

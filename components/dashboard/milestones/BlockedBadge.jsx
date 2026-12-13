@@ -65,10 +65,13 @@ export default function BlockedBadge({ blocked, completed = false }) {
     return (
       <span
         title="This milestone is waiting on your client"
-        className="shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-fp-warning/10 text-fp-warning"
+        className="shrink-0 flex items-center gap-0.5 sm:gap-1 text-[10px] font-semibold px-1 sm:px-1.5 py-0.5 rounded-full bg-fp-warning/10 text-fp-warning"
       >
         <Clock className="w-2.5 h-2.5" />
-        Waiting on client{days >= 1 ? ` · ${days}d` : ''}
+        <span className="sr-only sm:not-sr-only sm:contents">
+          Waiting on client{days >= 1 ? ` · ${days}d` : ''}
+        </span>
+        <span aria-hidden="true" className="empty:hidden sm:hidden">{days >= 1 ? `${days}d` : ''}</span>
       </span>
     )
   }
@@ -77,10 +80,11 @@ export default function BlockedBadge({ blocked, completed = false }) {
     return (
       <span
         title="Total time this milestone spent waiting on your client"
-        className="shrink-0 flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-fp-border/50 text-fp-text-tertiary"
+        className="shrink-0 flex items-center gap-0.5 sm:gap-1 text-[10px] font-semibold px-1 sm:px-1.5 py-0.5 rounded-full bg-fp-border/50 text-fp-text-tertiary"
       >
         <Clock className="w-2.5 h-2.5" />
-        Blocked {blocked.blockedDays}d
+        <span className="sr-only sm:not-sr-only sm:contents">Blocked {blocked.blockedDays}d</span>
+        <span aria-hidden="true" className="sm:hidden">{blocked.blockedDays}d</span>
       </span>
     )
   }

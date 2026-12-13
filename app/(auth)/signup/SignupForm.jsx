@@ -3,11 +3,12 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { useSession } from "next-auth/react";
+import { signIn, useSession } from "next-auth/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
 import axios from "axios";
+import { SIGN_IN_CONTINUE_PATH } from "@/lib/billing/paths";
 
 const signupSchema = z.object({
     name: z.string().min(2, "Name must be at least 2 characters long"),
@@ -22,20 +23,20 @@ const signupSchema = z.object({
     }
 )
 
-export default function SignupForm() {
+export default function SignupForm({ inviteToken, invitedEmail }) {
 
     const router = useRouter();
     const [serverError, setServerError] = useState("");
     const [isLoading, setIsLoading] = useState(false);
-    const { data: session, status } = useSession();
+    const { status } = useSession();
 
-    const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(signupSchema) });
+    const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(signupSchema), defaultValues: { email: invitedEmail ?? "" } });
    
     useEffect(() => {
         if (status === "authenticated") {
-            router.replace("/dashboard");
+            window.location.replace(SIGN_IN_CONTINUE_PATH);
         }
-    }, [status, session, router]);
+    }, [status]);
 
     if (status === "authenticated") return null;
 
@@ -44,12 +45,26 @@ export default function SignupForm() {
         setServerError("");
 
         try {
-            await axios.post("/api/auth/signup", {
+            const { data: account } = await axios.post("/api/auth/signup", {
                 name: data.name,
                 email: data.email,
                 password: data.password,
-            })
-            router.push("/signin");
+                inviteToken,
+            });
+            if (account.inviteError) {
+                router.push("/signin?message=" + encodeURIComponent(account.inviteError));
+                return;
+            }
+            const result = await signIn("credentials", {
+                email: data.email.trim(),
+                password: data.password,
+                redirect: false,
+            });
+            if (!result?.ok) {
+                router.push("/signin");
+                return;
+            }
+            window.location.assign(SIGN_IN_CONTINUE_PATH);
         } catch (error) {
             setServerError(error.response?.data?.error || "Something went wrong. Please try again.");
         } finally {

@@ -44,7 +44,7 @@ export default function InvoicesTab({ project, permissions = DEFAULT_PERMISSIONS
   // deciding whether to poll below, and showing a small "syncing" hint so
   // the background refresh isn't an invisible, unexplained delay.
   const hasUnpaid = useMemo(
-    () => invoices.some((inv) => inv.status === 'UNPAID'),
+    () => invoices.some((inv) => inv.status === 'UNPAID' || inv.status === 'PAYMENT_REPORTED'),
     [invoices],
   )
 
@@ -78,11 +78,13 @@ export default function InvoicesTab({ project, permissions = DEFAULT_PERMISSIONS
   // showing "$NaN" forever). Ask if you want that wired in.
   const summaryParts = useMemo(() => {
     const unpaid    = invoices.filter((inv) => inv.status === 'UNPAID').length
+    const reported  = invoices.filter((inv) => inv.status === 'PAYMENT_REPORTED').length
     const paid      = invoices.filter((inv) => inv.status === 'PAID').length
     const cancelled = invoices.filter((inv) => inv.status === 'CANCELLED').length
 
     return [
       unpaid > 0    && { label: `${unpaid} unpaid`, color: 'text-fp-warning' },
+      reported > 0  && { label: `${reported} reported`, color: 'text-fp-warning' },
       paid > 0      && { label: `${paid} paid`, color: 'text-fp-success' },
       cancelled > 0 && { label: `${cancelled} cancelled`, color: 'text-fp-text-tertiary' },
     ].filter(Boolean)
@@ -94,7 +96,7 @@ export default function InvoicesTab({ project, permissions = DEFAULT_PERMISSIONS
       {/* Header row — "Invoices" itself isn't repeated here, the tab bar
           right above this already says it; this row is left for the
           subtitle, live status summary, and the New Invoice button. */}
-      <div className="flex flex-row items-center justify-between gap-4 flex-wrap">
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
         <div>
           <p className="text-xs text-fp-text-tertiary">
             Payment links are generated automatically via Stripe.
@@ -122,6 +124,7 @@ export default function InvoicesTab({ project, permissions = DEFAULT_PERMISSIONS
         <InvoiceForm
           projectId={project.id}
           milestones={project.milestones ?? []}
+          bankCurrency={project.invoiceBankCurrency}
           onSuccess={handleNewInvoice}
           canCreate={permissions.canCreateInvoices}
         />
@@ -133,6 +136,7 @@ export default function InvoicesTab({ project, permissions = DEFAULT_PERMISSIONS
         invoices={invoices}
         onCancel={handleCancel}
         canEdit={permissions.canEditInvoices}
+        workspaceId={project.workspaceId}
       />
     </div>
   )

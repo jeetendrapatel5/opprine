@@ -20,7 +20,8 @@
 
 import { useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeft, ChevronDown, ClipboardList, Lock, Plus, X } from 'lucide-react'
-import { useClientRequests } from '@/hooks/useClientRequests'
+import { useSearchParams } from 'next/navigation'
+import { useClientRequests, useMarkClientRequestSeen } from '@/hooks/useClientRequests'
 import { cn } from '@/lib/utils'
 import BlockedSummary from './BlockedSummary'
 import RequestComposer from './RequestComposer'
@@ -82,37 +83,40 @@ function GroupHeading({ title, count }) {
 
 const listClass = 'divide-y divide-fp-border overflow-hidden rounded-xl border border-fp-border'
 
-function RequestGroup({ title, requests, projectId, canManage }) {
+function RequestRows({ requests, targetId, ...rowProps }) {
+  return (
+    <ul className={listClass}>
+      {requests.map((request) => {
+        const targeted = request.id === targetId
+        return <RequestRow key={`${request.id}:${targeted}`} request={request} targeted={targeted} {...rowProps} />
+      })}
+    </ul>
+  )
+}
+
+function RequestGroup({ title, requests, ...rowProps }) {
   if (requests.length === 0) return null
   return (
     <section>
       <GroupHeading title={title} count={requests.length} />
-      <ul className={listClass}>
-        {requests.map((request) => (
-          <RequestRow key={request.id} request={request} projectId={projectId} canManage={canManage} />
-        ))}
-      </ul>
+      <RequestRows requests={requests} {...rowProps} />
     </section>
   )
 }
 
-function ClosedGroup({ requests, projectId, canManage }) {
+function ClosedGroup({ requests, targetId, ...rowProps }) {
   if (requests.length === 0) return null
   return (
-    <details className="group">
+    <details className="group" open={requests.some((request) => request.id === targetId) || undefined}>
       <summary className="mb-2 flex cursor-pointer list-none items-center gap-2 rounded text-[10px] font-bold uppercase tracking-widest text-fp-text-secondary hover:text-fp-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fp-accent/40 [&::-webkit-details-marker]:hidden">
         Closed
-        <span className="rounded-full bg-fp-raised px-1.5 py-0.5 tabular-nums">{requests.length}</span>
+        <span className="py-0.5 tabular-nums">{requests.length}</span>
         <ChevronDown
           className="h-3.5 w-3.5 transition-transform duration-150 group-open:rotate-180"
           aria-hidden="true"
         />
       </summary>
-      <ul className={listClass}>
-        {requests.map((request) => (
-          <RequestRow key={request.id} request={request} projectId={projectId} canManage={canManage} />
-        ))}
-      </ul>
+      <RequestRows requests={requests} targetId={targetId} {...rowProps} />
     </details>
   )
 }
@@ -129,25 +133,29 @@ function Notice({ tone, children, onDismiss }) {
       )}
     >
       <p className="min-w-0 flex-1 leading-relaxed">{children}</p>
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss message"
-        className="-m-1 rounded p-1 text-fp-text-secondary transition-colors hover:text-fp-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fp-accent/40"
-      >
-        <X className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss message"
+          className="-m-1 rounded p-1 text-fp-text-secondary transition-colors hover:text-fp-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fp-accent/40"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }
 
-export default function ClientRequestsPanel({ projectId, milestones = [], hasClient = true, permissions = {} }) {
+export default function ClientRequestsPanel({ projectId, milestones = [], hasClient = true, permissions = {}, onHold = false }) {
   const canView = Boolean(permissions.canViewClientRequests)
   const canManage = Boolean(permissions.canManageClientRequests)
   const canCompose = canManage && hasClient
+  const targetId = useSearchParams().get('request')
 
   const { requests, blocked, isLoading, accessDenied, loadFailed, refreshFailed, reload } =
-    useClientRequests(projectId, canView)
+    useClientRequests(projectId, canView, targetId)
+  const { mutate: onViewAnswer, isError: seenFailed } = useMarkClientRequestSeen(projectId)
 
   const [composing, setComposing] = useState(false)
   const [notice, setNotice] = useState(null) // { tone: 'ok' | 'warn', text }
@@ -158,6 +166,9 @@ export default function ClientRequestsPanel({ projectId, milestones = [], hasCli
   const review = requests.filter((r) => r.status === 'SUBMITTED')
   const waiting = requests.filter((r) => r.status === 'OPEN')
   const closed = requests.filter((r) => r.status === 'ACCEPTED' || r.status === 'CANCELLED')
+  const targetUnavailable = targetId && !isLoading && !loadFailed && !refreshFailed
+    && !requests.some((request) => request.id === targetId)
+  const rowProps = { projectId, canManage, onHold, targetId, onViewAnswer }
 
   function openComposer() {
     setNotice(null)
@@ -188,7 +199,7 @@ export default function ClientRequestsPanel({ projectId, milestones = [], hasCli
   }
 
   return (
-    <div className="flex max-h-[80dvh] flex-col">
+    <div className="flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col sm:max-h-[calc(100dvh-4rem)]">
       <header className="flex flex-none flex-wrap items-start justify-between gap-x-4 gap-y-3 pr-8 sm:flex-nowrap">
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-fp-text-primary">
@@ -213,7 +224,7 @@ export default function ClientRequestsPanel({ projectId, milestones = [], hasCli
         )}
       </header>
 
-      <div className={cn('-mx-1 mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto px-1', thinScrollbar)}>
+      <div className={cn('-mx-1 mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-1', thinScrollbar)}>
         {composing ? (
           <RequestComposer
             projectId={projectId}
@@ -223,6 +234,16 @@ export default function ClientRequestsPanel({ projectId, milestones = [], hasCli
           />
         ) : (
           <>
+            {targetUnavailable && (
+              <Notice tone="warn">This client request is no longer available.</Notice>
+            )}
+
+            {seenFailed && !targetUnavailable && (
+              <p role="status" className="text-xs text-fp-text-secondary">
+                Could not mark the answer as seen. Close and reopen the request to try again.
+              </p>
+            )}
+
             {notice && (
               <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
                 {notice.text}
@@ -261,9 +282,9 @@ export default function ClientRequestsPanel({ projectId, milestones = [], hasCli
             {requests.length > 0 && (
               <>
                 <BlockedSummary blocked={blocked} />
-                <RequestGroup title="Needs your review" requests={review} projectId={projectId} canManage={canManage} />
-                <RequestGroup title="Waiting on client" requests={waiting} projectId={projectId} canManage={canManage} />
-                <ClosedGroup requests={closed} projectId={projectId} canManage={canManage} />
+                <RequestGroup title="Needs your review" requests={review} {...rowProps} />
+                <RequestGroup title={onHold ? 'Open requests' : 'Waiting on client'} requests={waiting} {...rowProps} />
+                <ClosedGroup requests={closed} {...rowProps} />
               </>
             )}
           </>

@@ -4,23 +4,17 @@
 // Move this to wherever the route actually lives if I guessed wrong;
 // nothing in the content below depends on the path.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import cloudinary from '@/lib/cloudinary'
 import prisma from '@/lib/prisma'
 import { requireProjectMembership } from '@/lib/project'
 import { handleApiError } from '@/lib/http-errors'
 import { notifyProjectFileUploaded } from '@/lib/notifications/triggers'
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session }) => {
   try {
     // 1. Auth check
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     // 2. Access the projectId from the URL params (Next.js 15 requires awaiting params)
     const { id: projectId } = await params;
 
@@ -92,4 +86,4 @@ export async function POST(request, { params }) {
     // status instead, matching every other route in this app.
     return handleApiError(error)
   }
-}
+}, { project: true })

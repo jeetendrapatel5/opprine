@@ -17,19 +17,13 @@
 // row id — so both have to come from the URL: [id] (project) and
 // [userId] (the person being unstaffed).
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { removeProjectMember } from '@/lib/project'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: projectId, userId: targetUserId } = await params
 
     // removeProjectMember throws ForbiddenError if the caller isn't
@@ -54,4 +48,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })

@@ -1,21 +1,25 @@
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth"
+import { assertProjectNotOnHold } from "@/lib/project-hold";
+import { ConflictError } from "@/lib/errors";
+import { handleApiError } from "@/lib/http-errors";
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session, membership: { workspaceId } }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: projectId } = await params;
     const { clientRating, testimonial } = await request.json();
 
     // 1. Verify Ownership
-    const project = await prisma.project.findUnique({ where: { id: projectId } });
+    const scope = { id: projectId, workspaceId };
+    const project = await prisma.project.findUnique({
+      where: scope,
+      select: { userId: true, name: true, status: true },
+    });
     if (!project || project.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    assertProjectNotOnHold(project.status);
 
     // 2. Generate SEO-friendly slug (e.g., "acme-website-8f3a2")
     const baseSlug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
@@ -24,7 +28,7 @@ export async function PATCH(request, { params }) {
 
     // 3. Update Project to Public
     const updatedProject = await prisma.project.update({
-      where: { id: projectId },
+      where: { ...scope, status: { not: "ON_HOLD" } },
       data: {
         status: "COMPLETED",
         isPublic: true,
@@ -36,7 +40,11 @@ export async function PATCH(request, { params }) {
 
     return NextResponse.json(updatedProject);
   } catch (error) {
+    if (error instanceof ConflictError) return handleApiError(error);
+    if (error?.code === "P2025") {
+      return handleApiError(new ConflictError("This project changed. Refresh the page and try again."));
+    }
     console.error("Publish Error:", error);
     return NextResponse.json({ error: "Failed to publish project" }, { status: 500 });
   }
-}
+}, { project: true })

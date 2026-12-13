@@ -18,35 +18,27 @@
 //     ]
 //   }
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { handleApiError } from '@/lib/http-errors'
 import { readJsonBody } from '@/lib/client-request-validation'
-import { createClientRequests, listProjectRequests } from '@/lib/client-requests'
+import { countUnseenProjectRequests, createClientRequests, listProjectRequests } from '@/lib/client-requests'
 
-export async function GET(_request, { params }) {
+export const GET = withActiveSubscription(async (request, { params }, { session, membership }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: projectId } = await params
-    const data = await listProjectRequests({ userId: session.user.id, projectId })
-    return NextResponse.json(data)
+    const scope = { userId: session.user.id, workspaceId: membership.workspaceId, projectId }
+    const data = request.nextUrl.searchParams.get('view') === 'unseen'
+      ? { unseenCount: await countUnseenProjectRequests(scope) }
+      : await listProjectRequests({ ...scope, requestId: request.nextUrl.searchParams.get('request') })
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: projectId } = await params
     const input = await readJsonBody(request)
     const data = await createClientRequests({ userId: session.user.id, projectId, input })
@@ -54,4 +46,4 @@ export async function POST(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+}, { project: true })

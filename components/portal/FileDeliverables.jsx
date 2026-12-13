@@ -47,7 +47,7 @@ export default function FileDeliverables({ files }) {
                   onClick={() => setPreviewIndex(i)}
                   aria-label={`${isPreviewable(file.fileType) ? 'Preview' : 'View'} ${file.name}`}
                   className={cn(
-                    'group block w-full overflow-hidden rounded-2xl border border-fp-portal-border bg-fp-portal-surface text-left shadow-fp-card transition-shadow duration-150 hover:shadow-fp-pop',
+                    'block w-full cursor-pointer overflow-hidden rounded-lg border border-fp-portal-border bg-fp-portal-surface text-left transition-colors duration-150 hover:bg-fp-portal-ink',
                     focusRing,
                   )}
                 >
@@ -57,7 +57,7 @@ export default function FileDeliverables({ files }) {
                         src={file.url}
                         alt=""
                         loading="lazy"
-                        className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.03]"
+                        className="h-full w-full object-cover"
                       />
                     ) : (
                       <FileTypeIcon fileType={file.fileType} className="h-10 w-10 text-fp-portal-text-muted" />
@@ -65,7 +65,7 @@ export default function FileDeliverables({ files }) {
                   </span>
                   <span className="block px-4 py-3">
                     <span className="block truncate text-sm font-semibold text-fp-portal-text-primary">{file.name}</span>
-                    {meta && <span className="mt-0.5 block text-xs text-fp-portal-text-muted">{meta}</span>}
+                    {meta && <span className="mt-0.5 block text-xs tabular-nums text-fp-portal-text-muted">{meta}</span>}
                   </span>
                 </button>
               </li>

@@ -7,7 +7,8 @@ import { useForm }                       from 'react-hook-form'
 import { zodResolver }                   from '@hookform/resolvers/zod'
 import { z }                             from 'zod'
 import { signIn }                        from 'next-auth/react'
-import { useRouter, useSearchParams }    from 'next/navigation'
+import { useSearchParams }    from 'next/navigation'
+import { clientRequestContinuation, inviteContinuation, SIGN_IN_CONTINUE_PATH } from '@/lib/billing/paths'
 import Link                              from 'next/link'
 
 // ─────────────────────────────────────────────────────────────
@@ -133,10 +134,14 @@ function FreeportLogo() {
 // SIGNIN FORM
 // ─────────────────────────────────────────────────────────────
 function SigninForm() {
-  const router        = useRouter()
   const searchParams  = useSearchParams()
   const { status }    = useSession()
   const successMessage = searchParams.get('message')
+  const callback = searchParams.get('callbackUrl')
+  const continuation = inviteContinuation(callback) ?? clientRequestContinuation(callback)
+  const destination = continuation
+    ? SIGN_IN_CONTINUE_PATH + '?callbackUrl=' + encodeURIComponent(continuation)
+    : SIGN_IN_CONTINUE_PATH
 
   const [loginError,   setLoginError]   = useState('')
   const [isLoading,    setIsLoading]    = useState(false)
@@ -154,8 +159,8 @@ function SigninForm() {
   const passwordValue = watch('password', '')
 
   useEffect(() => {
-    if (status === 'authenticated') router.replace('/dashboard')
-  }, [status, router])
+    if (status === 'authenticated') window.location.replace(destination)
+  }, [status, destination])
 
   if (status === 'loading' || status === 'authenticated') return null
 
@@ -202,8 +207,7 @@ function SigninForm() {
       setLoginError('Invalid email or password. Please try again.')
       return
     }
-    router.push('/dashboard')
-    router.refresh()
+    window.location.assign(destination)
   }
 
   return (

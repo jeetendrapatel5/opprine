@@ -57,7 +57,7 @@ const UpdateItem = memo(function UpdateItem({ update, isLast }) {
             type="button"
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
-            className="mt-1 text-xs font-medium text-fp-accent transition-colors hover:text-fp-accent-hover"
+            className="mt-1 inline-flex min-h-9 items-center text-xs font-medium text-fp-accent transition-colors hover:text-fp-accent-hover sm:inline-block sm:min-h-0"
           >
             {expanded ? 'Show less' : 'Show more'}
           </button>
@@ -79,7 +79,7 @@ export default function UpdateTimeline({ updates, scrollRef }) {
   return (
     <div
       ref={scrollRef}
-      className="max-h-[420px] overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:var(--color-fp-border)_transparent]"
+      className="max-h-[55dvh] overflow-y-auto overscroll-contain sm:max-h-[420px] sm:overscroll-auto pr-1 [scrollbar-width:thin] [scrollbar-color:var(--color-fp-border)_transparent]"
     >
       <ol>
         {updates.map((update, index) => (

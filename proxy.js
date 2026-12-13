@@ -1,23 +1,31 @@
-// middleware.js
 import { getToken } from 'next-auth/jwt'
 import { NextResponse } from 'next/server'
+import { getWorkspaceDestination } from '@/lib/billing/workspace-access'
+import { clientRequestContinuation, isBillingSettingsPath, PRICING_PATH } from '@/lib/billing/paths'
 
 export async function proxy(req) {
   const token = await getToken({ req })
-  const isLoggedIn = !!token
+  const userId = token?.invalidated ? null : token?.id
   const path = req.nextUrl.pathname
 
-  // If logged-in user visits the landing page, send them to dashboard
-  if (path === '/' && isLoggedIn) {
-    return NextResponse.redirect(new URL('/dashboard', req.url))
+  if (!userId) {
+    if (path !== '/') {
+      const signIn = new URL('/signin', req.url)
+      const callback = clientRequestContinuation(path + req.nextUrl.search)
+      if (callback) signIn.searchParams.set('callbackUrl', callback)
+      return NextResponse.redirect(signIn)
+    }
+    return
   }
 
-  // If a non-logged-in user tries to visit /dashboard, send to signin
-  if (path.startsWith('/dashboard') && !isLoggedIn) {
-    return NextResponse.redirect(new URL('/signin', req.url))
+  if (isBillingSettingsPath(path)) return
+
+  const destination = await getWorkspaceDestination(userId)
+  if (path === '/' || destination === PRICING_PATH) {
+    return NextResponse.redirect(new URL(destination, req.url))
   }
 }
 
 export const config = {
-  matcher: ['/', '/dashboard/:path*']
+  matcher: ['/', '/dashboard/:path*'],
 }

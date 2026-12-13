@@ -2,6 +2,7 @@ import Nav from './Nav'
 import Hero from './Hero'
 import { Problem, HowItWorks, Features } from './Problem'
 import Pricing from './Pricing'
+import { PRICING_TIERS, PRICING_YEARLY_SAVINGS } from './data'
 import FAQ from './FAQ'
 import { FinalCTA, Footer } from './FinalCTA'
 import styles from './landing.module.css'
@@ -16,7 +17,7 @@ export default function LandingPage() {
         <Problem />
         <HowItWorks />
         <Features />
-        <Pricing />
+        <Pricing tiers={PRICING_TIERS} yearlySavings={PRICING_YEARLY_SAVINGS} />
         <FAQ />
         <FinalCTA />
       </main>

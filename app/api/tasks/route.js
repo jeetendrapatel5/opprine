@@ -8,10 +8,9 @@
 // milestone routes you already have — flag it if you'd rather nest
 // these under /api/milestones/[id]/tasks instead.
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { requireProjectMembership } from "@/lib/project";
 import { handleApiError } from "@/lib/http-errors";
 import { ForbiddenError } from "@/lib/errors";
@@ -34,13 +33,8 @@ async function assertAssignable(userId, projectId) {
   }
 }
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const body = await request.json();
     const { milestoneId, title, description, dueDate, assignedToId } = body;
 
@@ -61,6 +55,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "Milestone not found" }, { status: 404 });
     }
 
+    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
     await requireProjectMembership(session.user.id, milestone.projectId);
 
     if (assignedToId) {
@@ -91,15 +86,10 @@ export async function POST(request) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})
 
-export async function GET(request) {
+export const GET = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const milestoneId = searchParams.get("milestoneId");
 
@@ -116,6 +106,7 @@ export async function GET(request) {
       return NextResponse.json({ error: "Milestone not found" }, { status: 404 });
     }
 
+    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
     await requireProjectMembership(session.user.id, milestone.projectId);
 
     const tasks = await prisma.task.findMany({
@@ -132,4 +123,4 @@ export async function GET(request) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})

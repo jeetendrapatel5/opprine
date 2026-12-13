@@ -1,26 +1,24 @@
-'use client'
-
-import { useSearchParams } from 'next/navigation'
-import { Landmark, User } from 'lucide-react'
 import ProfileSection from './ProfileSection'
 import BankDetailsSection from './BankDetailsSection'
+import PaymentsSection from './PaymentsSection'
 
 const SECTIONS = {
   profile: {
     label: 'Profile',
-    icon: User,
     description: 'Shape the identity that appears in your client portal and public profile.',
   },
   bank: {
     label: 'Bank Details',
-    icon: Landmark,
     description: 'Review the payout accounts connected to your workspace.',
+  },
+  payments: {
+    label: 'Payments',
+    description: 'Manage online checkout and bank transfer for client invoices.',
   },
 }
 
-export default function SettingsShell({ user, bankAccounts }) {
-  const searchParams = useSearchParams()
-  const activeSection = searchParams.get('section') === 'bank' ? 'bank' : 'profile'
+export default function SettingsShell({ section, user, bankAccounts, paymentsWorkspace }) {
+  const activeSection = Object.hasOwn(SECTIONS, section) ? section : 'profile'
   const { label, description } = SECTIONS[activeSection]
 
   return (
@@ -41,6 +39,11 @@ export default function SettingsShell({ user, bankAccounts }) {
           {activeSection === 'profile' && <ProfileSection user={user} />}
 
           {activeSection === 'bank' && <BankDetailsSection bankAccounts={bankAccounts} />}
+          {activeSection === 'payments' && (
+            paymentsWorkspace
+              ? <PaymentsSection key={paymentsWorkspace.id} workspace={paymentsWorkspace} />
+              : <p className="text-sm text-fp-text-secondary">Only a workspace owner can manage payment settings.</p>
+          )}
         </div>
       </div>
     </div>

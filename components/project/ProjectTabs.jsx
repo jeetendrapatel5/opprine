@@ -23,21 +23,25 @@ function TabButton({ tab, isActive, onSelect }) {
       aria-selected={isActive}
       aria-controls={`panel-${tab.id}`}
       onClick={() => onSelect(tab.id)}
-      className={`relative flex shrink-0 items-center gap-2 px-3 py-3.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fp-accent/50 ${
+      className={`relative flex shrink-0 items-center gap-1.5 min-h-11 flex-1 justify-center px-2 py-3.5 sm:gap-2 sm:min-h-0 sm:flex-none sm:justify-start sm:px-3 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fp-accent/50 ${
         isActive
           ? 'text-fp-accent'
           : 'text-fp-text-tertiary hover:text-fp-text-secondary'
       }`}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <Icon className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
       {tab.label}
       {tab.count > 0 && (
-        <span className="text-[11px] font-medium tabular-nums opacity-70">
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-100 sm:rounded-none sm:bg-transparent sm:p-0 sm:text-[11px] sm:opacity-70 ${
+            isActive ? 'bg-fp-accent-muted' : 'bg-fp-border/50'
+          }`}
+        >
           {tab.count}
         </span>
       )}
       {isActive && (
-        <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-fp-accent" />
+        <span className="absolute inset-x-2 bottom-0 sm:inset-x-3 h-0.5 rounded-full bg-fp-accent" />
       )}
     </button>
   )
@@ -67,7 +71,7 @@ export default function ProjectTabs({ project, permissions = DEFAULT_PERMISSIONS
       <div
         role="tablist"
         aria-label="Project activity"
-        className="flex items-center overflow-x-auto border-b border-fp-border px-2 sm:px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex items-center overflow-x-auto border-b border-fp-border px-1 sm:px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => (
           <TabButton

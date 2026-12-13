@@ -27,18 +27,19 @@ const SEGMENT = {
 const DUE_TONE = { overdue: 'font-medium text-fp-portal-danger', soon: 'text-fp-portal-accent-strong', later: 'text-fp-portal-text-muted' }
 
 // Second label line: when it was approved, or how far away the due date is.
-function segmentNote(m) {
+function segmentNote(m, onHold) {
   if (m.status === 'COMPLETED') return m.completedAt ? { text: formatDate(m.completedAt), tone: 'text-fp-portal-text-muted' } : null
+  if (onHold) return m.dueDate ? { text: formatDate(m.dueDate), tone: 'text-fp-portal-text-muted' } : null
   const due = dueLabel(m.dueDate)
   return due ? { text: due.text, tone: DUE_TONE[due.state], overdue: due.state === 'overdue' } : null
 }
 
-function Rail({ milestones, allDone }) {
+function Rail({ milestones, allDone, onHold }) {
   return (
     <ol aria-label="Milestones" className="mt-5 grid grid-flow-col auto-cols-fr gap-1.5">
       {milestones.map((m, i) => {
         const seg = SEGMENT[m.status] ?? SEGMENT.PENDING
-        const note = segmentNote(m)
+        const note = segmentNote(m, onHold)
         // Overdue work shows red, except awaiting-review: that ball is in the client's court.
         const overdue = note?.overdue && m.status !== 'IN_REVIEW'
         return (
@@ -57,7 +58,7 @@ function Rail({ milestones, allDone }) {
               {note?.text}
             </p>
             <span className="sr-only">
-              {m.title}: {seg.label}
+              {m.title}: {onHold && m.status !== 'COMPLETED' ? 'Paused' : seg.label}
               {note ? `, ${note.text}` : ''}
             </span>
           </li>
@@ -67,9 +68,9 @@ function Rail({ milestones, allDone }) {
   )
 }
 
-export default function ProgressBanner({ progress, projectName, clientName, milestones, current, team }) {
+export default function ProgressBanner({ progress, projectName, clientName, milestones, current, team, onHold = false }) {
   const { completed, total, percentage, projectStatus } = progress
-  const status = PROJECT_STATUS[projectStatus] ?? PROJECT_STATUS.ON_TRACK
+  const status = PROJECT_STATUS[onHold ? 'ON_HOLD' : projectStatus] ?? PROJECT_STATUS.ON_TRACK
 
   return (
     <Card as="section" aria-labelledby="project-title" className="w-full p-5 sm:p-6">
@@ -109,7 +110,7 @@ export default function ProgressBanner({ progress, projectName, clientName, mile
             </p>
           </div>
 
-          <Rail milestones={milestones} allDone={percentage === 100} />
+          <Rail milestones={milestones} allDone={percentage === 100} onHold={onHold} />
         </>
       )}
 

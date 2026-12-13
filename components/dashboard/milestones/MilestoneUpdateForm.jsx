@@ -13,12 +13,13 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import { Send, Paperclip, X, Loader2 } from 'lucide-react'
+import { Check, Send, Paperclip, X, Loader2 } from 'lucide-react'
 import axios from 'axios'
 
-export default function MilestoneUpdateForm({ milestoneId, onSuccess }) {
+export default function MilestoneUpdateForm({ milestoneId, canShareWithClient, onSuccess }) {
   const [note,         setNote]         = useState('')
   const [file,         setFile]         = useState(null)
+  const [shareWithClient, setShareWithClient] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const fileInputRef = useRef(null)
 
@@ -37,6 +38,7 @@ export default function MilestoneUpdateForm({ milestoneId, onSuccess }) {
       const formData = new FormData()
       formData.append('note', note.trim())
       if (file) formData.append('file', file)
+      if (canShareWithClient && shareWithClient) formData.append('shareWithClient', 'true')
 
       const response = await axios.post(
         `/api/milestones/${milestoneId}/updates`,
@@ -49,6 +51,7 @@ export default function MilestoneUpdateForm({ milestoneId, onSuccess }) {
       onSuccess(response.data)
       setNote('')
       setFile(null)
+      setShareWithClient(false)
     } catch {
       alert('Failed to post update. Please try again.')
     } finally {
@@ -93,9 +96,7 @@ export default function MilestoneUpdateForm({ milestoneId, onSuccess }) {
         </div>
       )}
 
-      {/* Actions: attach + submit */}
-      <div className="flex items-center justify-between mt-2">
-
+      <div className="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
         <input
           type="file"
           ref={fileInputRef}
@@ -108,32 +109,60 @@ export default function MilestoneUpdateForm({ milestoneId, onSuccess }) {
           type="button"
           onClick={() => fileInputRef.current?.click()}
           className="
-            flex items-center gap-1.5 text-xs
-            text-fp-text-tertiary hover:text-fp-accent
+            flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs
+            text-fp-text-tertiary hover:bg-fp-raised hover:text-fp-accent
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-accent
             transition-colors duration-150
           "
         >
-          <Paperclip className="w-3.5 h-3.5" />
+          <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
           {file ? 'Change file' : 'Attach file'}
         </button>
 
-        <button
-          type="submit"
-          disabled={isSubmitting || !note.trim()}
-          className="
-            flex items-center gap-1.5
-            bg-fp-accent hover:bg-fp-accent-hover text-fp-base
-            text-xs font-bold px-3 py-1.5 rounded-lg
-            transition-colors duration-150 disabled:opacity-50
-          "
-        >
-          {isSubmitting
-            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            : <Send    className="w-3.5 h-3.5" />
-          }
-          {isSubmitting ? 'Posting...' : 'Post Update'}
-        </button>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          {canShareWithClient && (
+            <label className="group inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-fp-text-tertiary has-disabled:cursor-not-allowed">
+              <span className="relative size-4 shrink-0">
+                <input
+                  type="checkbox"
+                  checked={shareWithClient}
+                  onChange={(e) => setShareWithClient(e.target.checked)}
+                  disabled={isSubmitting}
+                  className="
+                    peer block size-4 cursor-inherit appearance-none rounded-[4px] border border-fp-border bg-fp-raised
+                    checked:border-fp-accent checked:bg-fp-accent enabled:group-hover:border-fp-accent-hover
+                    focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-accent
+                    transition-colors duration-150 motion-reduce:transition-none forced-colors:appearance-auto
+                  "
+                />
+                <Check
+                  aria-hidden="true"
+                  strokeWidth={3}
+                  className="pointer-events-none absolute inset-0 m-auto size-3 text-fp-text-primary opacity-0 transition-opacity duration-150 peer-checked:opacity-100 motion-reduce:transition-none forced-colors:hidden"
+                />
+              </span>
+              Share with client
+            </label>
+          )}
 
+          <button
+            type="submit"
+            disabled={isSubmitting || !note.trim()}
+            className="
+              flex min-h-8 items-center gap-1.5
+              bg-fp-accent hover:bg-fp-accent-hover text-fp-base
+              text-xs font-bold px-3 py-1.5 rounded-lg
+              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-accent
+              transition-colors duration-150 disabled:opacity-50
+            "
+          >
+            {isSubmitting
+              ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              : <Send className="w-3.5 h-3.5" aria-hidden="true" />
+            }
+            {isSubmitting ? 'Posting...' : 'Post Update'}
+          </button>
+        </div>
       </div>
     </form>
   )

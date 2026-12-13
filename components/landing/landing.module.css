@@ -83,8 +83,8 @@
   justify-content: center;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 8px 12px;
+  min-height: 25px;
+  padding: 7px 12px;
   border-radius: 8px;
   background: var(--blue);
   color: var(--white);
@@ -128,29 +128,12 @@
 .textAction { gap: 8px; }
 .heroNote { margin-top: 12px; color: var(--muted); font-size: .875rem; line-height: 1.25rem; }
 
-.stage {
-  min-width: 0;
-  padding: 24px;
-  border: 1px solid color-mix(in srgb, var(--blue) 16%, var(--line));
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--blue) 9%, var(--paper));
-}
-.stageHeader {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 16px;
-  color: var(--body);
-  font-size: .75rem;
-  line-height: 1rem;
-}
 .stageHeader span:first-child { display: flex; gap: 8px; align-items: center; font-weight: 600; color: var(--ink); }
 .portal {
   overflow: hidden;
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: var(--shadow-fp-pop);
   font-size: .75rem;
   line-height: 1rem;
 }
@@ -202,7 +185,7 @@
 .steps li { border-top: 1px solid var(--line); padding-top: 16px; }
 .stepNumber { color: var(--blue); font-size: .875rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
 .steps h3 { margin-top: 12px; }
-.steps p, .capabilities p, .featureLead p, .plan p, .questions p { margin-top: 8px; color: var(--body); font-size: .875rem; line-height: 1.25rem; }
+.steps p, .capabilities p, .featureLead p, .questions p { margin-top: 8px; color: var(--body); font-size: .875rem; line-height: 1.25rem; }
 .steps p, .capabilities p { max-width: 38ch; }
 
 .featureSection, .faqSection { background: var(--white); border-block: 1px solid var(--line); }
@@ -231,17 +214,92 @@
 .tagline [data-word] { display: inline-block; white-space: pre; transition: opacity 600ms var(--curve) var(--word-delay); }
 .tagline [data-reveal] [data-word]:not([data-visible]) { opacity: .34; }
 
-.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
-.plan { display: flex; flex-direction: column; gap: 16px; padding: 24px; border-radius: 12px; border: 1px solid var(--line); background: var(--white); }
-.plan > p { margin-top: 0; }
-.price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.pricing .sectionTitle { margin-inline: auto; text-align: center; }
+.pricing .sectionIntro { margin-inline: auto; }
+.planPeriods {
+  display: flex;
+  width: fit-content;
+  margin: 24px auto 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: var(--panel);
+}
+.planPeriods button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  padding-inline: 16px;
+  border-radius: 8px;
+  color: var(--body);
+  cursor: pointer;
+  font-size: .875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.planPeriods button:hover { color: var(--ink); }
+.planPeriods button[aria-pressed="true"] { color: var(--ink); background: var(--white); }
+.savingsBadge {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--line);
+  color: var(--body);
+  font-size: .75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 32px; }
+.plan {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+.plan[data-featured] { border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+.planBody { flex: 1; padding: 24px 16px; }
+.planHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.planBadge {
+  padding: 2px 8px;
+  border-radius: 50px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: .75rem;
+  line-height: 1rem;
+  font-weight: 500;
+}
+.planDescription { margin-top: 4px; min-height: 2.5rem; }
+.price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 16px; }
 .price strong { font-size: 2.25rem; line-height: 2.5rem; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.price span, .plan li { color: var(--body); font-size: .875rem; line-height: 1.25rem; }
-.plan ul { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 16px; }
+.planDescription, .price span, .plan li, .planAvailability { color: var(--body); font-size: .875rem; line-height: 1.25rem; }
+.priceNote { margin-top: 4px; color: var(--muted); font-size: .75rem; line-height: 1rem; }
+.plan ul { display: grid; gap: 12px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
 .plan li { display: flex; gap: 8px; align-items: start; }
-.plan li svg { margin-top: 2px; color: var(--blue); }
-.planAction { margin-top: auto; }
-.planAction .button { font-size: .875rem; line-height: 1.25rem; white-space: normal; }
+.plan li svg { margin-top: 2px; color: var(--ink); }
+.planAction {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 15px 15px;
+  background: var(--paper);
+}
+.planAction .button {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  text-align: center;
+  font-size: .875rem;
+  line-height: 1.25rem;
+  white-space: normal;
+}
+.planAction .button:hover { background: var(--blue); color: var(--white)}
+.plan[data-featured] .button { border-color: var(--ink); background: var(--ink); color: var(--white); }
+.plan[data-featured] .button:hover { border-color: var(--blue); background: var(--blue); }
+.planAvailability { display: grid; min-height: 44px; align-content: center; text-align: center; }
 
 .questions { border-top: 1px solid var(--line); }
 .questions details { border-bottom: 1px solid var(--line); }
@@ -295,8 +353,7 @@
   .heroCopy { max-width: 580px; }
   .stage { width: 100%; max-width: 680px; }
   .section { padding-block: 64px; }
-  .plans { gap: 8px; }
-  .plan { padding: 16px; }
+  .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 799px) {
@@ -350,7 +407,8 @@
   .portalGrid { grid-template-columns: 1fr; }
   .portalTabs { display: none; }
   .problemGrid, .steps, .featureLead, .capabilities, .plans, .faqGrid { grid-template-columns: 1fr; gap: 16px; }
-  .featureLead, .plan { padding: 16px; }
+  .featureLead { padding: 16px; }
+  .planDescription { min-height: 0; }
   .closeSection { padding-block: 48px; }
   .closePanel { padding: 24px; align-items: start; flex-direction: column; gap: 24px; }
 }

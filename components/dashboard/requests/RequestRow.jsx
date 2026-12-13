@@ -1,23 +1,23 @@
 // components/dashboard/requests/RequestRow.jsx
 // One request: a compact summary line that expands to its details and actions.
-// Requests waiting for your review start expanded.
+// An unseen answer opens from its row or from a notification.
 //
 // PERMISSIONS: `canManage` only decides what to SHOW. The API enforces it.
 
 'use client'
 
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  Paperclip,
   Pencil,
   ThumbsUp,
   XCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUpdateClientRequest } from '@/hooks/useClientRequests'
+import RequestAttachmentGallery from './RequestAttachmentGallery'
 import RequestEditor from './RequestEditor'
 import { ActionButton, StatusBadge, labelClass } from './request-ui'
 import {
@@ -25,7 +25,6 @@ import {
   daysSince,
   formatDate,
   formatDueDate,
-  formatSize,
   friendlyError,
   isOverdue,
   plural,
@@ -40,42 +39,11 @@ function Detail({ label, children }) {
   )
 }
 
-// The server only stores an https Cloudinary URL here; the check below is
-// defence in depth so a bad value can never become a clickable javascript: link.
-// The file still comes from your client, so open it like any email attachment.
-function FileAnswer({ request }) {
-  const safeUrl =
-    typeof request.fileUrl === 'string' && request.fileUrl.startsWith('https://') ? request.fileUrl : null
-  if (!request.fileName && !safeUrl) return <p className="text-xs text-fp-text-secondary">No file.</p>
-
-  const label = `${request.fileName ?? 'Uploaded file'}${request.fileSize ? ` (${formatSize(request.fileSize)})` : ''}`
-  const content = (
-    <>
-      <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span className="break-all">{label}</span>
-    </>
-  )
-
-  return safeUrl ? (
-    <a
-      href={safeUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-start gap-1.5 text-xs font-medium text-fp-accent hover:text-fp-accent-hover hover:underline"
-    >
-      {content}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
-  ) : (
-    <p className="inline-flex items-start gap-1.5 text-xs text-fp-text-primary">{content}</p>
-  )
-}
-
-function Answer({ request }) {
+function Answer({ request, projectId }) {
   const isApproval = request.type === 'APPROVAL'
   return (
     <div className="rounded-lg border border-fp-border bg-fp-raised px-3 py-2.5">
-      <p className={labelClass}>Client&rsquo;s answer</p>
+      {request.type !== 'FILE' && <p className={labelClass}>Client&rsquo;s answer</p>}
       {isApproval && (
         <p
           className={cn(
@@ -92,7 +60,7 @@ function Answer({ request }) {
         </p>
       )}
       {request.type === 'FILE' ? (
-        <FileAnswer request={request} />
+        <RequestAttachmentGallery request={request} projectId={projectId} />
       ) : request.answerText ? (
         <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-fp-text-primary">
           {request.answerText}
@@ -109,6 +77,7 @@ function Answer({ request }) {
 
 // What happened to the request, in one line.
 function Timeline({ request }) {
+  const showAcceptedDate = request.type !== 'FILE' || !request.submittedAt
   let items = []
   if (request.status === 'OPEN') {
     items = [
@@ -116,7 +85,7 @@ function Timeline({ request }) {
       request.firstViewedAt ? `Seen ${formatDate(request.firstViewedAt)}` : 'Not seen yet',
     ]
     if (request.remindersSent > 0) items.push(`${plural(request.remindersSent, 'reminder')} sent`)
-  } else if (request.status === 'ACCEPTED' && request.acceptedAt) {
+  } else if (request.status === 'ACCEPTED' && request.acceptedAt && showAcceptedDate) {
     items = [`Accepted ${formatDate(request.acceptedAt)}`]
   } else if (request.status === 'CANCELLED' && request.cancelledAt) {
     items = [`Cancelled ${formatDate(request.cancelledAt)}`]
@@ -126,19 +95,46 @@ function Timeline({ request }) {
   return <p className="text-[11px] text-fp-text-secondary">{items.join(' · ')}</p>
 }
 
-export default function RequestRow({ request, projectId, canManage }) {
+export default function RequestRow({ request, projectId, canManage, onHold = false, targeted = false, onViewAnswer }) {
   const detailId = useId()
   const headerRef = useRef(null)
+  const rowRef = useRef(null)
+  const viewTracked = useRef(false)
   const update = useUpdateClientRequest(projectId)
-  const [open, setOpen] = useState(request.status === 'SUBMITTED')
+  const [open, setOpen] = useState(targeted || (request.status === 'SUBMITTED' && request.answerSeen))
+  const [highlighted, setHighlighted] = useState(targeted)
   const [mode, setMode] = useState('view') // 'view' | 'edit' | 'confirm-cancel'
 
   const isOpen = request.status === 'OPEN'
   const isSubmitted = request.status === 'SUBMITTED'
   const isCancelled = request.status === 'CANCELLED'
-  const overdue = isOpen && request.dueDate ? isOverdue(request.dueDate) : false
+  const showAnswer = isSubmitted || request.status === 'ACCEPTED' || (isCancelled && Boolean(request.submittedAt))
+  const overdue = !onHold && isOpen && request.dueDate && isOverdue(request.dueDate)
   const busy = update.isPending
   const error = update.isError ? friendlyError(update.error) : ''
+
+  useEffect(() => {
+    if (!targeted) return
+    const frame = window.requestAnimationFrame(() => {
+      rowRef.current?.scrollIntoView({ block: 'start' })
+      headerRef.current?.focus({ preventScroll: true })
+    })
+    const timer = window.setTimeout(() => setHighlighted(false), 1800)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
+  }, [targeted])
+
+  useEffect(() => {
+    if (!open) {
+      viewTracked.current = false
+      return
+    }
+    if (!request.submittedAt || (!targeted && request.answerSeen) || viewTracked.current || !onViewAnswer) return
+    viewTracked.current = true
+    onViewAnswer(request.id)
+  }, [open, onViewAnswer, request.answerSeen, request.id, request.submittedAt, targeted])
 
   // A new mode starts clean, without the previous attempt's error.
   function goTo(nextMode) {
@@ -157,14 +153,17 @@ export default function RequestRow({ request, projectId, canManage }) {
   }
 
   return (
-    <li>
+    <li
+      ref={rowRef}
+      className={cn('scroll-mt-1', highlighted && 'bg-fp-accent-muted/40 ring-1 ring-inset ring-fp-accent/40')}
+    >
       <button
         ref={headerRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls={open ? detailId : undefined}
-        className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-fp-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fp-accent/40"
+        className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-fp-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fp-accent/40"
       >
         <span className="min-w-0 flex-1">
           <span
@@ -211,7 +210,7 @@ export default function RequestRow({ request, projectId, canManage }) {
             </Detail>
           )}
 
-          {(isSubmitted || request.status === 'ACCEPTED') && <Answer request={request} />}
+          {showAnswer && <Answer request={request} projectId={projectId} />}
 
           {mode !== 'edit' && <Timeline request={request} />}
 

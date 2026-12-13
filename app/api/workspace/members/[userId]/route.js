@@ -8,22 +8,16 @@
 // needs the target's role too, which isn't known until after a DB
 // lookup this route doesn't need to duplicate.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { requireWorkspaceMembership, requireRole, removeMember } from '@/lib/workspace'
+import { requireRole, removeMember } from '@/lib/workspace'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { userId } = await params
 
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
     requireRole(membership.role, ['OWNER', 'ADMIN'])
 
     await removeMember(userId, membership.workspaceId, session.user.id)
@@ -32,4 +26,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

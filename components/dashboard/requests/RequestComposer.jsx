@@ -21,7 +21,7 @@ import { LIMITS, friendlyError } from './request-format'
 const TYPE_OPTIONS = [
   { value: 'TEXT', label: 'Written answer', hint: 'They write a reply.' },
   { value: 'APPROVAL', label: 'Approval', hint: 'They approve, or ask for changes.' },
-  { value: 'FILE', label: 'File upload', hint: 'They upload a file.' },
+  { value: 'FILE', label: 'File upload', hint: 'They upload one or more files.' },
 ]
 
 let draftCounter = 0

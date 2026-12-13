@@ -85,6 +85,8 @@ test('date picker helpers round-trip a calendar day without shifting it', () => 
   assert.equal(parseDateInput(''), undefined)
   assert.equal(formatInputDate('2026-12-01'), '1 Dec 2026')
   assert.equal(formatInputDate(''), '')
+  assert.equal(toDateInputValue(parseDateInput('0001-01-01')), '0001-01-01')
+  assert.equal(toDateInputValue(parseDateInput('0096-02-29')), '0096-02-29')
 })
 
 test('startOfDay is local midnight and can look ahead across month ends', () => {

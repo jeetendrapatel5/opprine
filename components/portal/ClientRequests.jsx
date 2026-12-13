@@ -14,37 +14,21 @@
 // Request types
 //   TEXT      the client types an answer
 //   APPROVAL  approve, or ask for changes (a comment is required)
-//   FILE      upload a file (POST .../requests/:id/upload, multipart)
+//   FILE      upload files (POST .../requests/:id/upload, multipart)
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import axios from 'axios'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CheckCircle2, ChevronDown, ClipboardList, Clock, Upload, XCircle } from 'lucide-react'
 import { daysSince, formatDueDate, formatSize, isOverdue, plural } from '@/components/dashboard/requests/request-format'
+import { getExtension, sendRequestFiles, totalFileBytes, uploadSizeError } from '@/lib/client-request-upload'
+import { requestAnchor } from '@/lib/portal-record-links'
+import { portalRecordTarget } from './overview-styles'
 import { Badge, Button, Card, CardBody, CardHeader, FieldLabel, controlClass, focusRing } from './ui'
 
 // Keep in sync with REQUEST_LIMITS.ANSWER_MAX in lib/client-request-validation.js
 const ANSWER_MAX = 5000
-
-// Keep in sync with FILE_LIMITS and the allowlist in lib/client-request-files.js.
-// The SERVER checks size, type and real content again; these checks only give
-// instant feedback before a slow upload.
-const FILE_MAX_BYTES = 4 * 1024 * 1024
-const FILE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'zip', 'docx', 'xlsx', 'pptx', 'doc', 'xls', 'txt', 'csv']
-const FILE_ACCEPT = FILE_EXTENSIONS.map((ext) => `.${ext}`).join(',')
-
-// '' when the file looks fine, otherwise a sentence for the client.
-function checkFile(file) {
-  if (!file) return 'Please choose a file.'
-  if (file.size === 0) return 'That file is empty.'
-  if (file.size > FILE_MAX_BYTES) return 'That file is too large. The maximum is 4 MB.'
-  const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : ''
-  if (!FILE_EXTENSIONS.includes(ext)) {
-    return 'This file type is not allowed. You can upload images, PDF, ZIP, Word, Excel, PowerPoint, text or CSV files.'
-  }
-  return ''
-}
 
 // The server writes validation messages for people ("Please write an answer.")
 // but prefixes the field name ("answerText: ..."). Drop that prefix here.
@@ -54,24 +38,12 @@ function errorMessage(err) {
   return 'Something went wrong. Please try again.'
 }
 
-function fileErrorMessage(err) {
-  // Vercel itself answers 413 (not our JSON) when the body is over its limit.
-  if (err?.response?.status === 413) return 'That file is too large. The maximum is 4 MB.'
-  return errorMessage(err)
-}
-
-const fileInputClass =
-  'block w-full text-sm text-fp-portal-text-secondary disabled:opacity-60 ' +
-  'file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-fp-portal-border file:bg-fp-portal-surface ' +
-  'file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-fp-portal-text-primary hover:file:bg-fp-portal-raised'
-
 // ── One open request, with its answer form ──────────────────────────────────
-function RequestCard({ request, token }) {
+function RequestCard({ request, token, onHold, uploadLimitBytes, fileAccept }) {
   const router = useRouter()
   const fieldId = useId()
 
   const [text, setText] = useState('')
-  const [file, setFile] = useState(null) // FILE requests: the chosen File
   const [declining, setDeclining] = useState(false) // APPROVAL: "Request changes" form open
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -79,7 +51,7 @@ function RequestCard({ request, token }) {
 
   const isApproval = request.type === 'APPROVAL'
   const isFile = request.type === 'FILE'
-  const overdue = request.dueDate ? isOverdue(request.dueDate) : false
+  const overdue = !onHold && request.dueDate && isOverdue(request.dueDate)
 
   async function send(payload) {
     setSubmitting(true)
@@ -99,35 +71,12 @@ function RequestCard({ request, token }) {
     }
   }
 
-  async function sendFile() {
-    if (!file || submitting) return
-    const problem = checkFile(file)
-    if (problem) {
-      setError(problem)
-      return
-    }
-    setSubmitting(true)
-    setError('')
-    try {
-      const body = new FormData()
-      body.append('file', file)
-      await axios.post(`/api/portal/${token}/requests/${request.id}/upload`, body)
-      setDone(true)
-      router.refresh()
-    } catch (err) {
-      setError(fileErrorMessage(err))
-      const status = err?.response?.status
-      if (status === 409 || status === 404) router.refresh()
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   const canSend = text.trim().length > 0 && !submitting
+  const anchor = requestAnchor(request.id)
 
   return (
-    <li className="rounded-md border border-fp-portal-border bg-fp-portal-bg p-4 sm:p-5">
-      <h3 className="break-words text-base font-semibold leading-snug text-fp-portal-text-primary">{request.title}</h3>
+    <li id={anchor} tabIndex={-1} aria-labelledby={anchor + '-title'} className={`rounded-md border border-fp-portal-border bg-fp-portal-bg p-4 sm:p-5 ${portalRecordTarget}`}>
+      <h3 id={anchor + '-title'} className="break-words text-base font-semibold leading-snug text-fp-portal-text-primary">{request.title}</h3>
 
       {request.instructions && (
         <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-fp-portal-text-secondary">
@@ -147,42 +96,20 @@ function RequestCard({ request, token }) {
         </div>
       )}
 
-      {done ? (
+      {!onHold && (done ? (
         <p role="status" className="mt-4 flex items-center gap-2 border-t border-fp-portal-border pt-4 text-sm font-semibold text-fp-portal-success">
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           Sent. Thank you!
         </p>
       ) : (
         <div className="mt-4 border-t border-fp-portal-border pt-4">
-          {/* FILE: choose a file, then upload it */}
           {isFile && (
-            <>
-              <FieldLabel htmlFor={fieldId}>Your file</FieldLabel>
-              <input
-                id={fieldId}
-                type="file"
-                accept={FILE_ACCEPT}
-                disabled={submitting}
-                onChange={(e) => {
-                  setFile(e.target.files?.[0] ?? null)
-                  setError('')
-                }}
-                className={fileInputClass}
-              />
-              <p className="mt-2 text-xs text-fp-portal-text-muted">
-                Up to 4 MB. Images, PDF, ZIP, Word, Excel, PowerPoint, text or CSV.
-              </p>
-              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
-                <Button variant="primary" icon={Upload} loading={submitting} disabled={!file} onClick={sendFile}>
-                  Upload file
-                </Button>
-                {file && !submitting && (
-                  <span className="min-w-0 truncate text-xs text-fp-portal-text-muted">
-                    {file.name} ({formatSize(file.size)})
-                  </span>
-                )}
-              </div>
-            </>
+            <FileRequestAnswer
+              url={`/api/portal/${token}/requests/${request.id}/upload`}
+              uploadLimitBytes={uploadLimitBytes}
+              fileAccept={fileAccept}
+              onDone={() => setDone(true)}
+            />
           )}
 
           {/* TEXT, or the "request changes" comment box of an APPROVAL */}
@@ -237,9 +164,9 @@ function RequestCard({ request, token }) {
             </div>
           )}
         </div>
-      )}
+      ))}
 
-      {error && (
+      {!onHold && error && (
         <p role="alert" className="mt-3 text-sm text-fp-portal-danger">
           {error}
         </p>
@@ -248,24 +175,161 @@ function RequestCard({ request, token }) {
   )
 }
 
+function FileRequestAnswer({ url, uploadLimitBytes, fileAccept, onDone }) {
+  const router = useRouter()
+  const fieldId = useId()
+  const nextFileId = useRef(0)
+  const dragDepth = useRef(0)
+  const [selection, setSelection] = useState([])
+  const [dragging, setDragging] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [serverError, setServerError] = useState('')
+
+  const files = selection.map(({ file }) => file)
+  const total = totalFileBytes(files)
+  const extensions = fileAccept.split(',')
+  const invalidFile = files.find((file) => !file.size || !extensions.includes(`.${getExtension(file.name.trim())}`))
+  const selectionError = total > uploadLimitBytes
+    ? uploadSizeError(total, uploadLimitBytes)
+    : invalidFile && (invalidFile.size ? `${invalidFile.name} is not an allowed file type.` : `${invalidFile.name} is empty.`)
+  const error = selectionError || serverError
+
+  function addFiles(incoming) {
+    if (submitting || !incoming?.length) return
+    const added = Array.from(incoming, (file) => ({ id: nextFileId.current++, file }))
+    setSelection((current) => [...current, ...added])
+    setServerError('')
+  }
+
+  async function upload() {
+    if (submitting || selectionError || !files.length) return
+    setSubmitting(true)
+    setServerError('')
+    try {
+      await sendRequestFiles(axios.post, url, files)
+      onDone()
+      router.refresh()
+    } catch (err) {
+      const status = err?.response?.status
+      setServerError(status === 413 && !err.response.data?.error
+        ? `The upload could not be sent. You selected ${formatSize(total)} and the limit is ${formatSize(uploadLimitBytes)}.`
+        : errorMessage(err))
+      if (status === 409 || status === 404) router.refresh()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div
+        onDragEnter={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          dragDepth.current += 1
+          if (!submitting) setDragging(true)
+        }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = submitting ? 'none' : 'copy'
+        }}
+        onDragLeave={() => {
+          dragDepth.current = Math.max(0, dragDepth.current - 1)
+          if (!dragDepth.current) setDragging(false)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          dragDepth.current = 0
+          setDragging(false)
+          addFiles(event.dataTransfer.files)
+        }}
+      >
+        <input
+          id={fieldId}
+          type="file"
+          multiple
+          accept={fileAccept}
+          disabled={submitting}
+          aria-describedby={`${fieldId}-hint${error ? ` ${fieldId}-error` : ''}`}
+          className="peer sr-only"
+          onChange={(event) => {
+            addFiles(event.currentTarget.files)
+            event.currentTarget.value = ''
+          }}
+        />
+        <label
+          htmlFor={fieldId}
+          className={`flex flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm text-fp-portal-text-secondary
+            peer-focus-visible:ring-2 peer-focus-visible:ring-fp-portal-accent-strong peer-disabled:opacity-60
+            ${submitting ? 'cursor-wait' : 'cursor-pointer hover:bg-fp-portal-raised'}
+            ${dragging ? 'border-fp-portal-accent-strong bg-fp-portal-raised' : 'border-fp-portal-border-control bg-fp-portal-surface'}`}
+        >
+          <Upload className="h-4 w-4" aria-hidden="true" />
+          <span><span className="font-semibold text-fp-portal-text-primary">Choose files</span> or drag them here</span>
+        </label>
+      </div>
+      <p id={`${fieldId}-hint`} className="text-xs text-fp-portal-text-muted">
+        Up to {formatSize(uploadLimitBytes)} total. Images, PDF, ZIP, Word, Excel, PowerPoint, text or CSV.
+      </p>
+
+      {selection.length > 0 && (
+        <>
+          <ul aria-label="Selected files" className="divide-y divide-fp-portal-border rounded-lg border border-fp-portal-border">
+            {selection.map(({ id, file }) => (
+              <li key={id} className="flex items-center gap-3 p-2 sm:px-3">
+                <span className="min-w-0 flex-1 text-sm text-fp-portal-text-primary [overflow-wrap:anywhere]">{file.name}</span>
+                <span className="shrink-0 text-xs text-fp-portal-text-muted">{formatSize(file.size) || '0 B'}</span>
+                <Button
+                  variant="ghost"
+                  disabled={submitting}
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => {
+                    setSelection((current) => current.filter((entry) => entry.id !== id))
+                    setServerError('')
+                  }}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p role="status" className="text-xs text-fp-portal-text-muted">
+            {plural(selection.length, 'file')} selected · {formatSize(total) || '0 B'} total
+          </p>
+        </>
+      )}
+
+      {error && <p id={`${fieldId}-error`} role="alert" className="text-sm text-fp-portal-danger">{error}</p>}
+      <Button variant="primary" icon={Upload} loading={submitting} disabled={!files.length || Boolean(selectionError)} onClick={upload}>
+        {submitting ? 'Uploading files…' : 'Upload files'}
+      </Button>
+    </div>
+  )
+}
+
 // ── One answered request (read-only) ────────────────────────────────────────
 function AnsweredRow({ request }) {
+  const anchor = requestAnchor(request.id)
   const accepted = request.status === 'ACCEPTED'
   const choice =
     request.type === 'APPROVAL' ? (request.approved ? 'You approved' : 'You asked for changes') : null
 
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li id={anchor} tabIndex={-1} aria-labelledby={anchor + '-title'} className={`rounded-md py-3 first:pt-0 last:pb-0 ${portalRecordTarget}`}>
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 break-words text-sm font-medium text-fp-portal-text-primary">{request.title}</p>
+        <p id={anchor + '-title'} className="min-w-0 break-words text-sm font-medium text-fp-portal-text-primary">{request.title}</p>
         <Badge tone={accepted ? 'success' : 'neutral'}>{accepted ? 'Accepted' : 'Sent, awaiting review'}</Badge>
       </div>
       {choice && <p className="mt-1 text-sm text-fp-portal-text-secondary">{choice}</p>}
       {request.type === 'FILE' && request.fileName && (
-        <p className="mt-1 break-words text-sm text-fp-portal-text-secondary">
-          Uploaded: {request.fileName}
-          {request.fileSize ? ` (${formatSize(request.fileSize)})` : ''}
-        </p>
+        <ul aria-label="Uploaded files" className="mt-1 text-sm text-fp-portal-text-secondary">
+          {[request, ...(request.additionalFiles ?? [])].map((file, index) => (
+            <li key={index} className="[overflow-wrap:anywhere]">
+              {file.fileName}{file.fileSize ? ` (${formatSize(file.fileSize)})` : ''}
+            </li>
+          ))}
+        </ul>
       )}
       {request.answerText && (
         <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-fp-portal-text-muted">
@@ -276,7 +340,7 @@ function AnsweredRow({ request }) {
   )
 }
 
-export default function ClientRequests({ requests, blocked, token }) {
+export default function ClientRequests({ requests, blocked, token, onHold = false, uploadLimitBytes, fileAccept }) {
   const open = requests.filter((r) => r.status === 'OPEN')
   const answered = requests.filter((r) => r.status !== 'OPEN')
 
@@ -293,10 +357,10 @@ export default function ClientRequests({ requests, blocked, token }) {
       <CardHeader
         icon={ClipboardList}
         titleId="requests-title"
-        title={open.length > 0 ? 'Needs your input' : 'Requests'}
-        badge={open.length > 0 ? <Badge tone="accent">{open.length}</Badge> : null}
+        title={!onHold && open.length > 0 ? 'Needs your input' : 'Requests'}
+        badge={open.length > 0 ? <Badge tone={onHold ? 'neutral' : 'accent'}>{open.length}</Badge> : null}
         aside={
-          waitingDays >= 1 && (
+          !onHold && waitingDays >= 1 && (
             <span className="flex shrink-0 items-center gap-1.5 pt-1 text-xs text-fp-portal-text-muted">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               Waiting {plural(waitingDays, 'day')}
@@ -309,7 +373,14 @@ export default function ClientRequests({ requests, blocked, token }) {
         {open.length > 0 ? (
           <ul className="space-y-4">
             {open.map((request) => (
-              <RequestCard key={request.id} request={request} token={token} />
+              <RequestCard
+                key={request.id}
+                request={request}
+                token={token}
+                onHold={onHold}
+                uploadLimitBytes={uploadLimitBytes}
+                fileAccept={fileAccept}
+              />
             ))}
           </ul>
         ) : (

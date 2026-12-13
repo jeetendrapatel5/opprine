@@ -7,20 +7,23 @@ export function useProjectPanel(panelId) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const isOpen = searchParams.get('panel') === panelId
+  const activePanel = searchParams.get('panel') ?? (searchParams.has('request') ? 'requests' : null)
+  const isOpen = activePanel === panelId
 
   const setOpen = useCallback(
     (nextOpen) => {
       const params = new URLSearchParams(searchParams.toString())
       if (nextOpen) {
         params.set('panel', panelId)
-      } else if (params.get('panel') === panelId) {
+        if (panelId !== 'requests') params.delete('request')
+      } else if (isOpen) {
         params.delete('panel')
+        if (panelId === 'requests') params.delete('request')
       }
       const query = params.toString()
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
     },
-    [panelId, pathname, router, searchParams],
+    [isOpen, panelId, pathname, router, searchParams],
   )
 
   return {

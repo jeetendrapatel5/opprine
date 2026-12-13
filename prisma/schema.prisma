@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -25,6 +26,7 @@ model User {
   profileTagline String?
 
   bankAccounts BankAccount[]
+  createdPaymentConnections PaymentConnection[]
 
   // Every user has at least one WorkspaceMember row (their own workspace,
   // created automatically). Can have more later if invited into others.
@@ -59,7 +61,11 @@ model User {
   // Milestones this user created. No relation name needed — Milestone
   // only has this one relation into User.
   createdMilestones Milestone[]
+  milestoneUpdates MilestoneUpdate[]
   createdClientRequests ClientRequest[]
+  clientRequestReads ClientRequestRead[]
+  heldProjects Project[] @relation("ProjectHeldBy")
+  decidedProjectHoldRequests ProjectHoldRequest[]
 
   notifications Notification[]
 
@@ -95,6 +101,15 @@ model Workspace {
   subscription Subscription?
   checkoutAttempts CheckoutAttempt[]
   payments         Payment[]
+  paymentConnections PaymentConnection[]
+  bankAccounts BankAccount[]
+  invoiceBankReveals InvoiceBankReveal[]
+  invoicePaymentReports InvoicePaymentReport[]
+  invoicePaymentEmails InvoicePaymentEmail[]
+  invoicePaymentDetailsChangedAt DateTime?
+  paymentSettingsAudits PaymentSettingsAudit[]
+  invoicePaymentAttempts InvoicePaymentAttempt[]
+  invoicePayments InvoicePayment[]
   invites      WorkspaceInvite[]
 
   notifications Notification[]
@@ -257,6 +272,9 @@ enum NotificationType {
   PROJECT_UPDATE_POSTED
   PROJECT_FILE_UPLOADED 
   CLIENT_REQUEST_SUBMITTED
+  PROJECT_HELD
+  PROJECT_RESUMED
+  PROJECT_HOLD_REQUESTED
 }
 
 // Join table: connects a User to a Project, with a PROJECT-scoped
@@ -301,6 +319,9 @@ model BankAccount {
   id     String @id @default(cuid())
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String?
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  isInvoiceAccount Boolean @default(false)
 
   label             String
   bankName          String
@@ -317,12 +338,75 @@ model BankAccount {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+  @@index([workspaceId])
+  @@unique([workspaceId], map: "BankAccount_one_invoice_account_per_workspace", where: raw("\"isInvoiceAccount\""))
+}
+
+model InvoiceBankReveal {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, invoiceId, createdAt])
+}
+
+model InvoiceBankRateLimit {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model PaymentConnection {
+  id               String                  @id @default(cuid())
+  workspaceId      String
+  workspace        Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider         PaymentProvider
+  mode             PaymentConnectionMode
+  label            String
+  publicKey        String
+  secretEnc        String
+  webhookSecretEnc String?
+  webhookId        String?
+  webhookConfiguredAt DateTime?
+  lastWebhookAt    DateTime?
+  status           PaymentConnectionStatus @default(ACTIVE)
+  isDefault        Boolean                 @default(false)
+  createdById      String
+  createdBy        User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  invoicePaymentAttempts InvoicePaymentAttempt[]
+
+  @@index([workspaceId])
+  @@unique([workspaceId], map: "PaymentConnection_one_default_per_workspace", where: raw("\"isDefault\""))
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  PAYPAL
+}
+
+enum PaymentConnectionMode {
+  TEST
+  LIVE
+}
+
+enum PaymentConnectionStatus {
+  ACTIVE
+  INVALID
+  DISCONNECTED
 }
 
 model Project {
   id           String          @id @default(cuid())
   name         String
   description  String?
+  startDate          DateTime? @db.Date
+  targetDeliveryDate DateTime? @db.Date
   status       Status          @default(ACTIVE)
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
@@ -341,6 +425,13 @@ model Project {
   invoices     Invoice[]
   clientRequests ClientRequest[]
   activity       ProjectActivity[]
+  holdRequests   ProjectHoldRequest[]
+
+  heldAt           DateTime?
+  heldById         String?
+  heldBy           User?     @relation("ProjectHeldBy", fields: [heldById], references: [id], onDelete: SetNull)
+  holdReason       String?   @db.VarChar(500)
+  statusBeforeHold Status?
 
   // ── Project Story / Case Study fields ─────────────────────────────────────
   // caseStudyEnabled gates the full story view on /showcase/[slug].
@@ -386,6 +477,29 @@ model Project {
   activityReads ProjectActivityRead[]
 }
 
+enum ProjectHoldRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+model ProjectHoldRequest {
+  id          String                   @id @default(cuid())
+  projectId   String
+  project     Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientId    String?
+  client      Client?                  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  status      ProjectHoldRequestStatus @default(PENDING)
+  reason      String                   @db.VarChar(500)
+  createdAt   DateTime                 @default(now())
+  decidedById String?
+  decidedBy   User?                    @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt   DateTime?
+
+  @@index([projectId, status])
+  @@index([clientId])
+}
+
 model File {
   id        String   @id @default(cuid())
   name      String
@@ -411,6 +525,7 @@ model Client {
   createdAt    DateTime  @default(now())
   projectId    String    @unique
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  holdRequests ProjectHoldRequest[]
 }
 
 model Update {
@@ -524,14 +639,18 @@ model MilestoneUpdate {
   id        String   @id @default(cuid())
   note      String   @db.Text // The freelancer's written note
   fileUrl   String? // Cloudinary URL — null if no file attached
-  fileName  String? // Original filename shown to client
+  fileName  String? // Original filename
   fileType  String? // MIME type e.g. "image/png", "application/pdf"
   fileSize  Int? // Bytes — shown as "1.2 MB" in UI
   createdAt DateTime @default(now())
+  visibility ActivityVisibility @default(INTERNAL)
 
   milestoneId String
   milestone   Milestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
   // OnDelete: Cascade means if the milestone is deleted, all its updates are too
+
+  authorId String?
+  author   User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
 }
 
 model MilestoneMessage {
@@ -601,6 +720,9 @@ model ClientRequest {
   fileType     String?
   fileSize     Int?
   filePublicId String?
+  additionalFiles ClientRequestFile[]
+  upload          ClientRequestUpload?
+  reads           ClientRequestRead[]
 
   createdAt     DateTime  @default(now())
   // First time the client opened the portal while this request was open.
@@ -623,6 +745,41 @@ model ClientRequest {
   @@index([projectId, status])
   @@index([milestoneId])
   @@index([status, lastRemindedAt])
+}
+
+model ClientRequestRead {
+  requestId String
+  request   ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seenAt    DateTime      @default(now())
+
+  @@id([requestId, userId])
+  @@index([userId])
+}
+
+model ClientRequestFile {
+  requestId    String
+  request      ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  position     Int
+  fileUrl      String
+  fileName     String
+  fileType     String
+  fileSize     Int
+  filePublicId String
+
+  @@id([requestId, position])
+}
+
+model ClientRequestUpload {
+  requestId   String        @id
+  request     ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  uploadId    String
+  contentType String
+  body        Bytes
+  expiresAt   DateTime
+
+  @@index([expiresAt])
 }
 
 // ── Project activity ───────────────────────────────────────────────────────
@@ -652,6 +809,16 @@ enum ProjectActivityType {
   CLIENT_REQUEST_SUBMITTED // the client answered
   CLIENT_REQUEST_ACCEPTED
   CLIENT_REQUEST_CANCELLED
+  PROJECT_HELD
+  PROJECT_RESUMED
+  PROJECT_HOLD_REQUESTED
+  PROJECT_HOLD_REQUEST_APPROVED
+  PROJECT_HOLD_REQUEST_DECLINED
+  INVOICE_PAYMENT_REPORTED
+  INVOICE_PAYMENT_REJECTED
+  INVOICE_PAID
+  PROJECT_SIGNED_OFF
+  PROJECT_SCHEDULE_UPDATED
 }
 
 enum ActivityActorType {
@@ -743,6 +910,7 @@ enum Plan {
   PRO
   TEAM
   ENTERPRISE
+  STARTER
 }
 
 enum Status {
@@ -772,9 +940,11 @@ enum MessageSender {
 model Invoice {
   id       String        @id @default(cuid())
   number   String // e.g. "INV-001" — human readable, shown to client
+  bankTransferReference String @unique @default(dbgenerated("('INV-'::text || (nextval('\"Invoice_bankTransferReference_seq\"'::regclass))::text)"))
   amount   Float // e.g. 2500.00
   currency String        @default("USD")
   status   InvoiceStatus @default(UNPAID)
+  paymentMode PaymentConnectionMode @default(LIVE)
   dueDate  DateTime? // optional payment deadline
   note     String?       @db.Text // optional message to client
 
@@ -798,15 +968,129 @@ model Invoice {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  paymentAttempt InvoicePaymentAttempt?
+  payment InvoicePayment?
+  paymentReports InvoicePaymentReport[]
+  paymentEmails InvoicePaymentEmail[]
 
   @@unique([projectId, number])
   @@index([stripePaymentLinkId])
 }
 
+model InvoicePaymentAttempt {
+  id              String            @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId       String            @unique
+  invoice         Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  connectionId    String
+  connection      PaymentConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  providerOrderId String?
+  approvalUrl     String?
+  returnState     String?           @unique
+  currency        String
+  amountMinor     BigInt
+  provisioningUntil DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([connectionId, providerOrderId])
+  @@index([workspaceId, connectionId])
+}
+
+model InvoicePayment {
+  id                String          @id @default(cuid())
+  workspaceId       String
+  workspace         Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId         String          @unique
+  invoice           Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  provider          InvoicePaymentMethod
+  providerPaymentId String          @unique
+  mode              PaymentConnectionMode
+  currency          String
+  amountMinor       BigInt
+  paidAt            DateTime        @default(now())
+
+  @@index([workspaceId, paidAt])
+}
+
 enum InvoiceStatus {
   UNPAID
+  PAYMENT_REPORTED
   PAID
   CANCELLED
+}
+
+enum InvoicePaymentMethod {
+  RAZORPAY
+  PAYPAL
+  BANK_TRANSFER
+}
+
+enum InvoicePaymentReportStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model InvoicePaymentReport {
+  id                   String @id
+  workspaceId          String
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId            String
+  invoice              Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  status               InvoicePaymentReportStatus @default(PENDING)
+  transactionReference String?
+  proofPublicId        String?
+  proofExtension       String?
+  rejectionNote        String?
+  reviewedById         String?
+  reviewedAt           DateTime?
+  createdAt            DateTime @default(now())
+
+  @@index([workspaceId, invoiceId, createdAt])
+  @@unique([invoiceId], map: "InvoicePaymentReport_one_pending_per_invoice", where: raw("(\"status\" = 'PENDING'::\"InvoicePaymentReportStatus\")"))
+}
+
+model InvoicePaymentEmail {
+  id          String @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceId   String?
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recipient   String
+  subject     String
+  html        String
+  attempts    Int @default(0)
+  nextAttempt DateTime @default(now())
+  sentAt      DateTime?
+
+  @@index([sentAt, nextAttempt])
+}
+
+enum PaymentSettingsAction {
+  CONNECTION_ADDED
+  CONNECTION_UPDATED
+  CONNECTION_DEFAULT_CHANGED
+  CONNECTION_DISCONNECTED
+  CONNECTION_INVALIDATED
+  CONNECTION_RECONNECTED
+  CONNECTION_WEBHOOK_CONFIGURED
+  INVOICE_ACCOUNT_SELECTED
+  INVOICE_ACCOUNT_CLEARED
+  INVOICE_ACCOUNT_DETAILS_CHANGED
+}
+
+model PaymentSettingsAudit {
+  id           String @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actorUserId  String?
+  action       PaymentSettingsAction
+  targetId     String
+  createdAt    DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
 }
 
 enum UpdateType {

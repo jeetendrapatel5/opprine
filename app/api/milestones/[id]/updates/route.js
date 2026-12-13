@@ -5,41 +5,23 @@
 // Because JSON cannot carry binary file data. FormData is the standard
 // multipart format that handles both text fields and file blobs together.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import cloudinary from '@/lib/cloudinary'
 import { requireProjectMembership } from '@/lib/project'
+import { can } from '@/lib/project-permissions'
+import { ForbiddenError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
 import { recordActivity } from '@/lib/project-activity'
 
-export async function POST(request, { params }) {
+export const POST = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
     // ── 1. Auth check ──────────────────────────────────────────────────────
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id: milestoneId } = await params
 
-    // ── 2. Project check ───────────────────────────────────────────────────
-    // This wasn't on the original "milestone create/update/reorder"
-    // checklist — a MilestoneUpdate is a progress note, not the
-    // Milestone itself — but it needed a decision too. Treating it as
-    // internal work-logging (same bucket as Task) rather than
-    // client-facing structure, so it's gated to requireProjectMembership
-    // only, no requireProjectRole check — any staffed member can post
-    // one, matching what you confirmed for Task edits.
-    //
-    // This does tighten it slightly from before: previously ANY
-    // workspace member could post an update on any milestone in the
-    // workspace, even on a project they weren't staffed on. If you'd
-    // rather this stay PROJECT_MANAGER-only like the structural
-    // milestone routes, it's a one-line addition — flag it back.
     const milestone = await prisma.milestone.findUnique({
-      where: { id: milestoneId },
+      where: { id: milestoneId, project: { workspaceId: activeWorkspace.workspaceId } },
       select: { projectId: true, title: true },
     })
 
@@ -47,15 +29,22 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: 'Milestone not found' }, { status: 404 })
     }
 
-    await requireProjectMembership(session.user.id, milestone.projectId)
+    const { role } = await requireProjectMembership(
+      session.user.id, milestone.projectId, prisma, activeWorkspace.workspaceId,
+    )
 
     // ── 3. Parse FormData ──────────────────────────────────────────────────
     const formData = await request.formData()
     const note = formData.get('note')         // required text
     const file = formData.get('file')         // optional File object (can be null)
+    const shareWithClient = formData.get('shareWithClient') === 'true'
 
-    if (!note?.trim()) {
+    if (typeof note !== 'string' || !note.trim()) {
       return NextResponse.json({ error: 'Note is required' }, { status: 400 })
+    }
+
+    if (shareWithClient && !can(role, 'postToClientThread')) {
+      throw new ForbiddenError('You can only post internal milestone updates.')
     }
 
     // ── 4. Upload to Cloudinary if file was attached ───────────────────────
@@ -97,7 +86,10 @@ export async function POST(request, { params }) {
           fileType,
           fileSize,
           milestoneId,
-        }
+          authorId: session.user.id,
+          visibility: shareWithClient ? 'CLIENT' : 'INTERNAL',
+        },
+        include: { author: { select: { id: true, name: true } } },
       })
 
       await recordActivity(tx, {
@@ -117,4 +109,4 @@ export async function POST(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

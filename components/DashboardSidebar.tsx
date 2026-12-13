@@ -11,6 +11,7 @@ import {
   Settings,
   User,
   Landmark,
+  Wallet,
   LogOut,
   CreditCard,
   UserRoundPlus
@@ -46,6 +47,7 @@ const NAV_ITEMS = [
 const SETTINGS_ITEMS = [
   { label: 'Profile', href: '/dashboard/settings?section=profile', icon: User },
   { label: 'Bank Account', href: '/dashboard/settings?section=bank', icon: Landmark },
+  { label: 'Payments', href: '/dashboard/settings?section=payments', icon: Wallet },
   { label: 'Plans', href: '/dashboard/settings/billing', icon: CreditCard },
 ]
 

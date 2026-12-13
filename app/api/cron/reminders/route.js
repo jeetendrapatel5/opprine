@@ -19,6 +19,8 @@ import prisma from '@/lib/prisma'
 import { sendEmail } from '@/lib/email'
 import { milestoneReminderEmail } from '@/lib/emailTemplates'
 import { sendDueRequestReminders } from '@/lib/client-request-reminders'
+import { clearExpiredClientRequestUploads } from '@/lib/client-requests'
+import { deliverInvoiceEmails } from '@/lib/invoice-payment-email'
 
 export async function GET(request) {
   try {
@@ -37,6 +39,10 @@ export async function GET(request) {
       console.warn('[Cron] Unauthorized attempt to call /api/cron/reminders')
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    const invoiceEmails = await deliverInvoiceEmails(prisma).catch(() => ({ error: true }))
+    await clearExpiredClientRequestUploads().catch((err) => {
+      console.error('[Cron] Could not clear expired client uploads:', err.code ?? err.name)
+    })
 
     // ── Step 2: Calculate the cutoff time ───────────────────────────────────
     // We want milestones that have been IN_REVIEW for AT LEAST 3 days.
@@ -60,6 +66,7 @@ export async function GET(request) {
       where: {
         status:    'IN_REVIEW',
         updatedAt: { lt: cutoffDate },
+        project:   { status: { not: 'ON_HOLD' } },
       },
       include: {
         project: {
@@ -127,6 +134,19 @@ export async function GET(request) {
         portalUrl,
       })
 
+      // Candidates can change while earlier reminders are sent.
+      const stillWaiting = await prisma.milestone.findUnique({
+        where: {
+          id: milestone.id,
+          projectId: project.id,
+          project: { workspaceId: project.workspaceId, status: { not: 'ON_HOLD' } },
+          status: 'IN_REVIEW',
+          updatedAt: { lt: cutoffDate },
+        },
+        select: { id: true },
+      })
+      if (!stillWaiting) continue
+
       // sendEmail returns { success: true } or { success: false, error }
       // It never throws — we handle errors inside sendEmail itself.
       const result = await sendEmail({ to: client.email, subject, html })
@@ -163,6 +183,7 @@ export async function GET(request) {
       sent,
       failed,
       requests: requestReminders,
+      invoiceEmails,
       ranAt:    new Date().toISOString(),
     })
 

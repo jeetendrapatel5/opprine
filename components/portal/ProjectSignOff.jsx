@@ -1,167 +1,168 @@
-// components/portal/ProjectSignOff.jsx
-// Completion form: the client rates the work and leaves a testimonial. On
-// submit the project is marked completed, the testimonial is published to the
-// developer's showcase and the developer is notified.
-//
-// States
-//   alreadySubmitted  signed off before: show the saved review
-//   successData       just submitted: confirmation and showcase link
-//   default           the form
 'use client'
 
-import { useId, useState } from 'react'
-import { CheckCircle2, ExternalLink, Star } from 'lucide-react'
-import axios from 'axios'
-import { Button, Card, Eyebrow, FieldLabel, controlClass, focusRing } from './ui'
+import { useId, useRef, useState } from 'react'
+import { CircleCheck, ExternalLink, Lock, Star } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+import { usePortalView } from './PortalShell'
+import { portalButton, portalField, portalPanel } from './overview-styles'
 
-const STAR_FILL = 'var(--color-fp-portal-accent)'
-const STAR_EMPTY = 'var(--color-fp-portal-border-control)'
+const stars = [1, 2, 3, 4, 5]
 
-function Stars({ value }) {
-  return (
-    <div className="flex justify-center gap-1" role="img" aria-label={`Rated ${value} out of 5`}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <Star
-          key={star}
-          className="h-5 w-5"
-          fill={star <= value ? STAR_FILL : 'transparent'}
-          color={star <= value ? STAR_FILL : STAR_EMPTY}
-        />
-      ))}
-    </div>
-  )
-}
+export default function ProjectSignOff({ token, unlocked, allMilestonesComplete, onHold, existingRating, existingTestimonial }) {
+  const id = useId()
+  const router = useRouter()
+  const { setView } = usePortalView()
+  const running = useRef(false)
+  const triggerRef = useRef(null)
+  const [manualOpen, setManualOpen] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [rating, setRating] = useState(0)
+  const [hoverRating, setHoverRating] = useState(0)
+  const [testimonial, setTestimonial] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState(null)
 
-export default function ProjectSignOff({ projectId, freelancerName, existingRating, existingTestimonial }) {
-  const ratingLabelId = useId()
-  const testimonialId = useId()
-
-  const [rating, setRating] = useState(existingRating ?? 5)
-  const [hoverRating, setHoverRating] = useState(existingRating ?? 5)
-  const [testimonial, setTestimonial] = useState(existingTestimonial ?? '')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [successData, setSuccessData] = useState(null)
-
-  const alreadySubmitted = !successData && (!!existingRating || !!existingTestimonial)
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    if (!testimonial.trim()) {
-      alert('Please write a quick sentence about your experience.')
-      return
-    }
-    setIsSubmitting(true)
+  async function submit() {
+    if (!unlocked || onHold || !rating || running.current) return
+    running.current = true
+    setSubmitting(true)
+    setError('')
     try {
-      const res = await axios.patch(`/api/projects/${projectId}/publish`, {
-        clientRating: rating,
-        testimonial,
+      const response = await fetch('/api/portal/' + encodeURIComponent(token) + '/sign-off', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientRating: rating, testimonial: testimonial.trim() || null }),
       })
-      setSuccessData(res.data)
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        setError(body?.error || 'Could not complete sign-off. Try again.')
+        return
+      }
+      setSuccess(await response.json())
+      setConfirming(false)
+      setView('overview')
+      router.refresh()
     } catch {
-      alert('Failed to sign off. Please try again.')
+      setError('Could not complete sign-off. Try again.')
     } finally {
-      setIsSubmitting(false)
+      running.current = false
+      setSubmitting(false)
     }
   }
 
-  // ── Already signed off ────────────────────────────────────────────────────
-  if (alreadySubmitted) {
+  const signedOff = Boolean(success || existingRating || existingTestimonial)
+  if (signedOff) {
     return (
-      <Card as="section" aria-labelledby="signoff-title" className="p-6 text-center">
-        <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-fp-portal-success" aria-hidden="true" />
-        <h2 id="signoff-title" className="font-display text-xl font-medium text-fp-portal-text-primary">
+      <section className={cn(portalPanel, 'space-y-2 p-5')} aria-labelledby={id}>
+        <h2 id={id} className="flex items-center gap-2 text-sm font-medium">
+          <CircleCheck size={16} strokeWidth={1.5} className="text-fp-portal-success" aria-hidden="true" />
           Project signed off
         </h2>
-        <p className="mb-4 mt-1 text-sm text-fp-portal-text-secondary">Thank you for your feedback!</p>
-        <Stars value={existingRating ?? 0} />
-        {existingTestimonial && (
-          <p className="mt-4 rounded-xl border border-fp-portal-border bg-fp-portal-bg px-4 py-3 font-display text-sm italic leading-relaxed text-fp-portal-text-secondary">
-            &quot;{existingTestimonial}&quot;
-          </p>
-        )}
-      </Card>
-    )
-  }
-
-  // ── Just submitted ────────────────────────────────────────────────────────
-  if (successData) {
-    return (
-      <Card as="section" aria-labelledby="signoff-title" role="status" className="p-6 text-center">
-        <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-fp-portal-success" aria-hidden="true" />
-        <h2 id="signoff-title" className="font-display text-xl font-medium text-fp-portal-text-primary">
-          Project complete!
-        </h2>
-        <p className="mb-5 mt-2 text-sm text-fp-portal-text-secondary">
-          Thank you for your feedback. {freelancerName} has been notified.
-        </p>
-        {successData.publicSlug && (
-          <Button href={`/showcase/${successData.publicSlug}`} icon={ExternalLink} target="_blank" rel="noopener noreferrer">
-            View public showcase
+        {(existingRating || success?.clientRating) && <p className="text-sm text-muted-foreground">Rating {existingRating || success.clientRating} of 5</p>}
+        {(existingTestimonial || success?.testimonial) && <p className="text-sm text-muted-foreground wrap-anywhere">&ldquo;{existingTestimonial || success.testimonial}&rdquo;</p>}
+        {success?.publicSlug && (
+          <Button asChild variant="link" className={cn(portalButton, 'h-10 px-0 text-fp-portal-accent-strong')}>
+            <a href={'/showcase/' + encodeURIComponent(success.publicSlug)} target="_blank" rel="noopener noreferrer">
+              View public showcase <ExternalLink strokeWidth={1.5} />
+            </a>
           </Button>
         )}
-      </Card>
+      </section>
     )
   }
 
-  // ── Form ──────────────────────────────────────────────────────────────────
+  if (!unlocked || onHold) {
+    return (
+      <section className={cn(portalPanel, 'flex items-center gap-2 px-5 py-4 text-sm text-muted-foreground')} aria-labelledby={id}>
+        <Lock size={16} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+        <h2 id={id}>{onHold ? 'Final sign-off is paused while the project is on hold' : 'Final sign-off unlocks at Client Review'}</h2>
+      </section>
+    )
+  }
+
   return (
-    <Card as="section" aria-labelledby="signoff-title" className="p-5 sm:p-6">
-      <h2 id="signoff-title" className="font-display text-xl font-medium text-fp-portal-text-primary">
-        Project sign-off
-      </h2>
-      <p className="mb-6 mt-1 text-sm leading-relaxed text-fp-portal-text-secondary">
-        Approve the final deliverables and leave a quick review for {freelancerName}.
-      </p>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div>
-          <Eyebrow id={ratingLabelId} className="mb-2">How was your experience?</Eyebrow>
-          <div role="radiogroup" aria-labelledby={ratingLabelId} className="-ml-1 flex gap-0.5">
-            {[1, 2, 3, 4, 5].map((star) => {
-              const filled = star <= (hoverRating || rating)
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  role="radio"
-                  aria-checked={rating === star}
-                  aria-label={`${star} ${star === 1 ? 'star' : 'stars'}`}
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(rating)}
-                  onClick={() => {
-                    setRating(star)
-                    setHoverRating(star)
-                  }}
-                  className={`rounded-lg p-1 transition-transform duration-100 hover:scale-110 ${focusRing}`}
-                >
-                  <Star
-                    className="h-8 w-8"
-                    fill={filled ? STAR_FILL : 'transparent'}
-                    color={filled ? STAR_FILL : STAR_EMPTY}
-                  />
-                </button>
-              )
-            })}
+    <Dialog open={manualOpen || (allMilestonesComplete && !dismissed)} onOpenChange={(open) => {
+      setManualOpen(open)
+      if (!open && allMilestonesComplete) setDismissed(true)
+    }}>
+      <section className={cn(portalPanel, 'flex flex-wrap items-center justify-between gap-3 px-5 py-4')} aria-labelledby={id}>
+        <h2 id={id} className="text-sm font-medium">Final sign-off</h2>
+        <DialogTrigger asChild>
+          <Button ref={triggerRef} type="button" variant="outline" className={cn(portalButton, 'min-h-10')}>Open sign-off</Button>
+        </DialogTrigger>
+      </section>
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-lg border-fp-portal-border bg-fp-portal-surface p-5 shadow-none data-[state=closed]:animate-none data-[state=open]:animate-none"
+        overlayClassName="bg-fp-portal-text-primary/40 backdrop-blur-none data-[state=closed]:animate-none data-[state=open]:animate-none"
+        onCloseAutoFocus={(event) => {
+          if (triggerRef.current?.getClientRects().length) return
+          event.preventDefault()
+          document.querySelector('#main h1')?.focus({ preventScroll: true })
+        }}
+      >
+        <div className="space-y-1">
+          <DialogTitle className="text-base font-semibold text-fp-portal-text-primary">Final sign-off</DialogTitle>
+          <DialogDescription className="text-sm text-fp-portal-text-muted">
+            {allMilestonesComplete ? 'All milestones are complete. ' : ''}Rate your experience and leave a testimonial if you’d like.
+          </DialogDescription>
+        </div>
+        <fieldset>
+          <legend className="text-xs text-muted-foreground">Rate your experience</legend>
+          <div className="mt-1 flex flex-wrap" onMouseLeave={() => setHoverRating(0)}>
+            {stars.map((star) => (
+              <label key={star} onMouseEnter={() => setHoverRating(star)} className="relative cursor-pointer">
+                <input type="radio" name={id + '-rating'} value={star} checked={rating === star} onChange={() => setRating(star)} className="peer sr-only" />
+                <span className="sr-only">{star} {star === 1 ? 'star' : 'stars'}</span>
+                <span className="flex size-10 items-center justify-center rounded-md peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-fp-portal-accent-strong">
+                  <Star size={16} strokeWidth={1.5} aria-hidden="true" className={cn('transition-colors duration-150', star <= (hoverRating || rating) ? 'fill-current text-fp-portal-accent-strong' : 'text-muted-foreground')} />
+                </span>
+              </label>
+            ))}
           </div>
+        </fieldset>
+        <div className="max-w-xl space-y-2">
+          <label htmlFor={id + '-testimonial'} className="block text-xs text-muted-foreground">Testimonial (optional)</label>
+          <Textarea id={id + '-testimonial'} rows={3} value={testimonial} onChange={(event) => setTestimonial(event.target.value)} className={portalField} />
         </div>
-
-        <div>
-          <FieldLabel htmlFor={testimonialId}>A brief testimonial</FieldLabel>
-          <textarea
-            id={testimonialId}
-            value={testimonial}
-            onChange={(e) => setTestimonial(e.target.value)}
-            placeholder={`"Working with ${freelancerName} was great because..."`}
-            rows={3}
-            className={controlClass}
-            required
-          />
+        <div className="flex flex-wrap justify-end gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={cn(portalButton, 'min-h-10')}>Not now</Button>
+          </DialogClose>
+          <AlertDialog open={confirming} onOpenChange={(open) => {
+            if (running.current) return
+            setError('')
+            setConfirming(open)
+          }}>
+            <AlertDialogTrigger asChild>
+              <Button type="button" size="lg" className={cn(portalButton, 'h-auto min-h-10 whitespace-normal')} disabled={!rating}>
+                Approve and complete project
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="gap-4 border-fp-portal-border p-5 shadow-none data-[state=closed]:animate-none data-[state=open]:animate-none">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-sm font-medium">Complete this project?</AlertDialogTitle>
+                <AlertDialogDescription>This marks the project complete and shares your feedback with the project team. If the owner publishes a showcase, it can include your rating and testimonial. Sign-off is final.</AlertDialogDescription>
+              </AlertDialogHeader>
+              {error && <Alert variant="destructive"><AlertTitle>Sign-off was not saved</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+              <AlertDialogFooter>
+                <AlertDialogCancel className={cn(portalButton, 'min-h-10')} disabled={submitting}>Cancel</AlertDialogCancel>
+                <Button type="button" size="lg" className={portalButton} disabled={submitting} onClick={submit}>
+                  {submitting ? 'Completing…' : 'Confirm completion'}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
-
-        <Button type="submit" variant="primary" className="w-full" loading={isSubmitting}>
-          {isSubmitting ? 'Submitting…' : 'Approve & complete project'}
-        </Button>
-      </form>
-    </Card>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -11,23 +11,17 @@
 // safety depends entirely on this route never letting anyone ask for
 // invites addressed to an email that isn't provably their own.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { listReceivedInvites } from '@/lib/invites'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function GET() {
+export const GET = withActiveSubscription(async (_request, _context, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const invites = await listReceivedInvites(session.user.email)
 
     return NextResponse.json({ invites })
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

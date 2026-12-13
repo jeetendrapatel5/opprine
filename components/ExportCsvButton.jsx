@@ -1,6 +1,6 @@
 'use client'
 
-import { Download } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 function toCsvValue(value) {
   const str = String(value ?? '')
@@ -31,13 +31,14 @@ export default function ExportCsvButton({ invoices }) {
   }
 
   return (
-    <button
+    <Button
+      type="button"
+      variant="outline"
       onClick={handleExport}
       disabled={invoices.length === 0}
-      className="inline-flex items-center gap-1.5 border border-fp-border text-fp-text-secondary text-sm font-medium px-3.5 py-2 rounded-lg hover:bg-fp-surface hover:text-fp-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      className="fp-dark-popover cursor-pointer border-fp-text-secondary/55 bg-fp-base text-fp-text-secondary shadow-none hover:bg-fp-surface hover:text-fp-text-primary"
     >
-      <Download className="w-3.5 h-3.5" />
-      Export
-    </button>
+      Export CSV
+    </Button>
   )
 }

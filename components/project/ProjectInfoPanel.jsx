@@ -10,7 +10,7 @@
 // Layout, top to bottom (flat bands, hierarchy from type size, not boxes):
 //   1. Header    project name + status
 //   2. Progress  one big percentage + a full-width bar
-//   3. Details   Started / Duration / Updates / Files in a 2x2 grid
+//   3. Details   Created / Duration / Updates / Files in a 2x2 grid
 //   4. Client    inset band at the bottom: who they are + portal activity
 //
 // Colour rules (kept strict on purpose):
@@ -25,7 +25,7 @@
 //                className must only set a text colour (e.g. "text-fp-success").
 //   client       null (role may not view the client) or
 //                { name, email, initial, lastSeen, lastSeenDate }
-//   stats        { startedLabel, durationLabel, progress, updates, files }
+//   stats        { createdLabel, durationLabel, progress, updates, files }
 
 import { cn } from '@/lib/utils'
 import {
@@ -92,7 +92,7 @@ function ClientSection({ client }) {
   )
 }
 
-export default function ProjectInfoPanel({ projectName, status, client, stats }) {
+export default function ProjectInfoPanel({ projectName, status, client, stats, settings }) {
   const progress = clampPercent(stats.progress)
 
   return (
@@ -134,12 +134,14 @@ export default function ProjectInfoPanel({ projectName, status, client, stats })
           Project details
         </h3>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5">
-          <Stat label="Started">{stats.startedLabel}</Stat>
+          <Stat label="Created">{stats.createdLabel}</Stat>
           <Stat label="Duration">{stats.durationLabel}</Stat>
           <Stat label="Updates">{stats.updates}</Stat>
           <Stat label="Files">{stats.files}</Stat>
         </dl>
       </section>
+
+      {settings}
 
       {/* 4. Client: a slightly darker band, like a footer, so it reads as its own area. */}
       <section

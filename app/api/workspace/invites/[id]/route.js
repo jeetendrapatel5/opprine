@@ -14,23 +14,17 @@
 // regardless of which specific OWNER/ADMIN originally sent it — not
 // scoped to "only the person who sent it."
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { requireWorkspaceMembership, requireRole } from '@/lib/workspace'
+import { requireRole } from '@/lib/workspace'
 import { revokeInvite } from '@/lib/invites'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const { id } = await params
 
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
     requireRole(membership.role, ['OWNER', 'ADMIN'])
 
     // revokeInvite throws NotFoundError if no PENDING invite with this
@@ -43,4 +37,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

@@ -2,31 +2,22 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import prisma from '@/lib/prisma'
-import { requireWorkspaceMembership } from '@/lib/workspace'
-import { hasImplicitProjectAccess } from '@/lib/project'
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
+import { getDashboardProjects } from '@/lib/dashboard-projects'
 import { can } from '@/lib/project-permissions'
 import { getOpenRequestSummaries } from '@/lib/client-request-ledger'
 import NewProjectModal from '@/components/NewProjectModal'
 import ProjectCard from '@/components/ProjectCard'
-import { Briefcase, AlertCircle, ChevronDown, ChevronRight, Lock } from 'lucide-react'
+import WaitingOnClients from '@/components/dashboard/WaitingOnClients'
+import { Briefcase, ChevronRight, Lock } from 'lucide-react'
 
 
 export const dynamic = 'force-dynamic'
-
-// what ProjectCard needs
-const CARD_INCLUDE = {
-  client: true,
-  updates: { orderBy: { createdAt: 'desc' }, take: 1 },
-  milestones: { select: { id: true, title: true, status: true } },
-}
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const daysSince = (date) => Math.floor((Date.now() - new Date(date).getTime()) / DAY_MS)
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// attention panel row: project with a milestone in review and/or client requests
-// still waiting on the client; links to the project
 function AttentionRow({ project, requests }) {
   const inReview = (project.milestones ?? []).filter(
     (milestone) => milestone.status === 'IN_REVIEW'
@@ -38,31 +29,29 @@ function AttentionRow({ project, requests }) {
     <li>
       <Link
         href={`/dashboard/projects/${project.id}`}
-        className="group/row flex items-center gap-3 px-4 py-3 transition-colors hover:bg-fp-raised focus-visible:bg-fp-raised focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-fp-accent"
+        className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-4 py-3 hover:bg-fp-surface active:bg-fp-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fp-accent"
       >
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-fp-text-primary">
-            {project.name}
-          </p>
+        <div className="min-w-0 space-y-1 wrap-anywhere text-xs text-fp-text-secondary">
+          <p className="text-sm font-medium text-fp-text-primary">{project.name}</p>
           {(first || !requests) && (
-            <p className="mt-0.5 flex items-baseline gap-1 text-xs text-fp-text-secondary">
-              <span className="truncate">{first?.title ?? 'Untitled milestone'}</span>
+            <p>
+              <span className="font-medium">Approval pending</span>
+              {' · '}{first?.title ?? 'Untitled milestone'}
               {rest.length > 0 && (
-                <span className="shrink-0 tabular-nums">+{rest.length} more</span>
+                <>
+                  {' '}<span className="whitespace-nowrap tabular-nums">+{rest.length} more</span>
+                </>
               )}
             </p>
           )}
           {requests && (
-            <p className="mt-0.5 text-xs text-fp-text-secondary">
-              {plural(requests.openCount, 'request')} waiting on client
-              {waitingDays >= 1 ? ` · ${plural(waitingDays, 'day')}` : ''}
+            <p className="tabular-nums">
+              <span className="font-medium">{plural(requests.openCount, 'client request')} pending</span>
+              {waitingDays >= 1 && ` · Oldest open for ${plural(waitingDays, 'day')}`}
             </p>
           )}
         </div>
-        <ChevronRight
-          className="h-4 w-4 shrink-0 text-fp-text-tertiary transition-colors group-hover/row:text-fp-text-secondary"
-          aria-hidden="true"
-        />
+        <ChevronRight className="size-4 shrink-0 text-fp-text-secondary" aria-hidden="true" />
       </Link>
     </li>
   )
@@ -98,26 +87,12 @@ export default async function DashboardPage() {
   if (!session?.user?.id) redirect('/signin')
 
   const userId = session.user.id
-  const membership = await requireWorkspaceMembership(userId)
-  const { workspaceId } = membership
-  const seesAll = hasImplicitProjectAccess(membership.role)
-
-  // owner/admin: all projects, full data
-  // everyone else: assigned projects get full data, the rest get id + name
-  const [openable, locked] = await Promise.all([
-    prisma.project.findMany({
-      where: seesAll ? { workspaceId } : { workspaceId, members: { some: { userId } } },
-      include: CARD_INCLUDE,
-      orderBy: { createdAt: 'desc' },
-    }),
-    seesAll
-      ? []
-      : prisma.project.findMany({
-          where: { workspaceId, members: { none: { userId } } },
-          select: { id: true, name: true, createdAt: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-  ])
+  const membership = await requirePaidDashboardWorkspace(userId)
+  const { openable, locked } = await getDashboardProjects({
+    workspaceId: membership.workspaceId,
+    workspaceRole: membership.role,
+    userId,
+  })
 
   // one list, newest first, locked and open mixed
   const rows = [
@@ -133,16 +108,9 @@ export default async function DashboardPage() {
   // dashboard, so it falls back to "nothing waiting".
   let requestSummaries = new Map()
   try {
-    let visibleIds = []
-    if (seesAll) {
-      if (can(membership.role, 'viewClientRequests')) visibleIds = openable.map((project) => project.id)
-    } else if (openable.length > 0) {
-      const roles = await prisma.projectMember.findMany({
-        where: { userId, projectId: { in: openable.map((project) => project.id) } },
-        select: { projectId: true, role: true },
-      })
-      visibleIds = roles.filter((r) => can(r.role, 'viewClientRequests')).map((r) => r.projectId)
-    }
+    const visibleIds = openable
+      .filter((project) => can(project.viewerRole, 'viewClientRequests'))
+      .map((project) => project.id)
     requestSummaries = await getOpenRequestSummaries(visibleIds)
   } catch (err) {
     console.error('[dashboard] Could not load open client requests:', err)
@@ -196,36 +164,8 @@ export default async function DashboardPage() {
       </section>
 
       {attentionCount > 0 && (
-        <details className="group/panel overflow-hidden rounded-lg border border-fp-border bg-fp-surface">
-          <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 px-4 py-2 transition-colors hover:bg-fp-raised focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-fp-accent [&::-webkit-details-marker]:hidden">
-            <span className="flex min-w-0 items-center gap-2.5">
-              <AlertCircle
-                className="mt-0.5 h-5 w-5 shrink-0 text-fp-warning"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex gap-2 items-center">
-                <span className="block text-sm font-medium leading-5 text-fp-text-primary">
-                  Waiting on your client
-                </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-fp-text-secondary">
-                  Follow up to keep delivery on schedule.
-                </span>
-              </span>
-            </span>
-
-            <span className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full bg-fp-warning/15 px-2 py-0.5 text-xs font-medium tabular-nums text-fp-warning">
-                {attentionCount}
-                <span className="sr-only"> pending</span>
-              </span>
-              <ChevronDown
-                className="h-4 w-4 text-fp-text-secondary transition-transform group-open/panel:rotate-180"
-                aria-hidden="true"
-              />
-            </span>
-          </summary>
-
-          <ul className="divide-y divide-fp-border border-t border-fp-border animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
+        <WaitingOnClients countLabel={plural(attentionCount, 'project')}>
+          <ul role="list" className="divide-y divide-fp-text-tertiary/25 border-t border-fp-text-tertiary/25">
             {projectsNeedingAttention.map((project) => (
               <AttentionRow
                 key={project.id}
@@ -234,7 +174,7 @@ export default async function DashboardPage() {
               />
             ))}
           </ul>
-        </details>
+        </WaitingOnClients>
       )}
 
       <section className="space-y-4">
@@ -268,7 +208,11 @@ export default async function DashboardPage() {
               isLocked ? (
                 <LockedProjectCard key={project.id} id={project.id} name={project.name} />
               ) : (
-                <ProjectCard key={project.id} project={project} />
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  canDelete={can(project.viewerRole, 'deleteProject')}
+                />
               )
             )}
           </div>

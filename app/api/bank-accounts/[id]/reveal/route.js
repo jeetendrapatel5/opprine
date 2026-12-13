@@ -1,12 +1,12 @@
 // app/api/bank-accounts/[id]/reveal/route.js
-// The ONLY route in the app that calls decrypt(). Kept in its own file
-// on purpose — see the table above for why.
+// Reveals a saved account to its signed-in owner.
 
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import { decrypt } from '@/lib/encryption'
+import { personalBankAccountScope } from '@/lib/personal-bank-accounts'
 
 export async function POST(request, { params }) {
   try {
@@ -20,7 +20,8 @@ export async function POST(request, { params }) {
     // Ownership check again — even though this is a POST, not a GET,
     // the same rule applies: only the owning freelancer can decrypt.
     const account = await prisma.bankAccount.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id, ...await personalBankAccountScope(session.user.id, prisma) },
+      select: { accountNumberEnc: true, routingCodeEnc: true },
     })
 
     if (!account) {
@@ -34,10 +35,10 @@ export async function POST(request, { params }) {
 
     console.log(`[Reveal] User ${session.user.id} revealed bank account ${id}`)
 
-    return NextResponse.json({ accountNumber, routingCode })
+    return NextResponse.json({ accountNumber, routingCode }, { headers: { 'Cache-Control': 'no-store' } })
 
   } catch (error) {
-    console.error('[POST /api/bank-accounts/[id]/reveal]', error)
+    console.error('[POST /api/bank-accounts/[id]/reveal]', error.code ?? error.name)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }

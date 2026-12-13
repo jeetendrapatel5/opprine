@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import { encrypt, lastFour } from '@/lib/encryption'
+import { personalBankAccountScope } from '@/lib/personal-bank-accounts'
 
 // GET: list all bank accounts
 export async function GET() {
@@ -14,7 +15,7 @@ export async function GET() {
   }
 
   const accounts = await prisma.bankAccount.findMany({
-    where: { userId: session.user.id },
+    where: await personalBankAccountScope(session.user.id, prisma),
     select: {
       id: true,
       label: true,
@@ -23,6 +24,7 @@ export async function GET() {
       currency: true,
       country: true,
       isDefault: true,
+      isInvoiceAccount: true,
       accountNumberLast4: true,
       createdAt: true,
     },
@@ -70,9 +72,10 @@ export async function POST(request) {
     const accountNumberLast4 = lastFour(accountNumber.trim())
     const routingCodeEnc = routingCode?.trim() ? encrypt(routingCode.trim()) : null
 
+    const scope = await personalBankAccountScope(session.user.id, prisma)
     const newAccount = await prisma.$transaction(async (tx) => {
       const existingCount = await tx.bankAccount.count({
-        where: { userId: session.user.id },
+        where: scope,
       })
 
       const shouldBeDefault = existingCount === 0 || isDefault === true
@@ -80,7 +83,7 @@ export async function POST(request) {
       if (shouldBeDefault && existingCount > 0) {
 
         await tx.bankAccount.updateMany({
-          where: { userId: session.user.id, isDefault: true },
+          where: { ...scope, isDefault: true },
           data: { isDefault: false },
         })
       }
@@ -98,15 +101,18 @@ export async function POST(request) {
           accountNumberEnc,
           routingCodeEnc,
         },
+        select: {
+          id: true, userId: true, label: true, bankName: true, accountHolderName: true,
+          currency: true, country: true, isDefault: true, accountNumberLast4: true,
+          createdAt: true, updatedAt: true,
+        },
       })
     })
 
-    const { accountNumberEnc: _a, routingCodeEnc: _b, ...safeAccount } = newAccount
-
-    return NextResponse.json(safeAccount, { status: 201 })
+    return NextResponse.json(newAccount, { status: 201 })
 
   } catch (error) {
-    console.error('[POST /api/bank-accounts]', error)
+    console.error('[POST /api/bank-accounts]', error.code ?? error.name)
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }

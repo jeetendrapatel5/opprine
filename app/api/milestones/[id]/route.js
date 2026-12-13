@@ -1,9 +1,8 @@
 // app/api/milestones/[id]/route.js
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth"
 import { v2 as cloudinary } from "cloudinary";
 import { sendEmail } from "@/lib/email";
 import { milestoneReadyForReviewEmail } from "@/lib/emailTemplates";
@@ -13,6 +12,7 @@ import { ForbiddenError, ConflictError } from "@/lib/errors";
 import { handleApiError } from "@/lib/http-errors";
 import { notifyMilestoneAwaitingApproval } from "@/lib/notifications/triggers";
 import { recordActivity } from "@/lib/project-activity";
+import { lockProjectForWork } from "@/lib/project-hold";
 
 // Staff status changes that are worth a timeline entry. Other moves
 // (e.g. PENDING <-> IN_PROGRESS) are not recorded yet.
@@ -21,13 +21,8 @@ const STATUS_CHANGE_EVENTS = {
   COMPLETED: "MILESTONE_COMPLETED",
 };
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id } = await params;
     const contentType = request.headers.get("content-type") ?? "";
     const isMultipart = contentType.includes("multipart/form-data");
@@ -103,10 +98,9 @@ export async function PATCH(request, { params }) {
       }
     }
 
-    // Fetch first, authorize second — a milestone-scoped role check
-    // needs the milestone's projectId before it can run.
+    const { workspaceId } = activeWorkspace;
     const milestone = await prisma.milestone.findUnique({
-      where: { id },
+      where: { id, project: { workspaceId } },
       include: {
         project: {
           include: {
@@ -145,7 +139,8 @@ export async function PATCH(request, { params }) {
     // client data would leak straight into a Contributor's response —
     // worth a comment at the return site so nobody "simplifies" this
     // later without noticing.
-    const membership = await requireProjectMembership(session.user.id, milestone.projectId);
+    const { projectId } = milestone;
+    const membership = await requireProjectMembership(session.user.id, projectId, prisma, workspaceId);
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to update this milestone.');
     }
@@ -153,8 +148,8 @@ export async function PATCH(request, { params }) {
     // Is this request an actual status CHANGE? Re-sending the status the
     // milestone already has (a retry, a double click) is not a transition,
     // so it must not create a second timeline entry.
-    const statusChanged =
-      updateData.status !== undefined && updateData.status !== milestone.status;
+    const writesStatus = updateData.status !== undefined;
+    const statusChanged = writesStatus && updateData.status !== milestone.status;
     const eventType = statusChanged ? STATUS_CHANGE_EVENTS[updateData.status] : undefined;
 
     // The update and its activity event are saved in ONE transaction.
@@ -165,8 +160,9 @@ export async function PATCH(request, { params }) {
     let updated;
     try {
       updated = await prisma.$transaction(async (tx) => {
+        if (writesStatus) await lockProjectForWork(tx, { projectId, workspaceId });
         const row = await tx.milestone.update({
-          where: statusChanged ? { id, status: milestone.status } : { id },
+          where: { id, projectId, project: { workspaceId }, ...(writesStatus && { status: milestone.status }) },
           data:  updateData,
         });
 
@@ -185,7 +181,7 @@ export async function PATCH(request, { params }) {
         return row;
       });
     } catch (err) {
-      if (statusChanged && err?.code === "P2025") {
+      if (writesStatus && err?.code === "P2025") {
         throw new ConflictError("This milestone was just changed by someone else. Refresh the page and try again.");
       }
       throw err;
@@ -247,15 +243,10 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id } = await params;
 
     const milestone = await prisma.milestone.findUnique({
@@ -268,6 +259,7 @@ export async function DELETE(request, { params }) {
     }
 
     // CHANGED — same reason as PATCH above.
+    await requireProjectInWorkspace(milestone.projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, milestone.projectId);
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to delete this milestone.');
@@ -280,4 +272,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})

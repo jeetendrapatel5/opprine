@@ -11,23 +11,17 @@
 // body, not the URL — same flat-collection convention as the rest of
 // the milestone routes (milestones/route.js, milestones/reorder/route.js).
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { requireProjectMembership } from "@/lib/project";
 import { can } from "@/lib/project-permissions";
 import { ForbiddenError } from "@/lib/errors";
 import { getMilestoneTemplate } from "@/lib/milestoneTemplates";
 import { handleApiError } from "@/lib/http-errors";
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const body = await request.json();
     const { projectId, templateKey } = body;
 
@@ -41,6 +35,7 @@ export async function POST(request) {
     // 'PROJECT_MANAGER' string check silently breaks implicit
     // Owner/Admin access now that requireProjectMembership returns
     // their real role instead of a hardcoded stand-in.
+    await requireProjectInWorkspace(projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, projectId);
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to create milestones on this project.');
@@ -85,4 +80,4 @@ export async function POST(request) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})

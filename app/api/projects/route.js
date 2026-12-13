@@ -1,30 +1,19 @@
 // Real path: app/api/projects/route.js  (POST)
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import crypto from 'crypto'
 import { generateMagicToken } from '@/lib/magic-token'
 import { assertWithinLimit } from '@/lib/billing/entitlements'
-import { requireWorkspaceMembership } from '@/lib/workspace'
 import { LimitExceededError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
+import { parseInput } from '@/lib/client-request-validation'
+import { assertProjectDateOrder, optionalProjectDate } from '@/lib/project-schedule-validation'
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
     // Step 1 — Make sure user is logged in
-    const session = await getServerSession(authOptions)
-    // session?.user?.id (not just !session): after a password reset, lib/auth.js
-    // returns a session object whose user is null, and `!session` alone would let
-    // it through to a crash on session.user.id below (a 500 instead of a 401).
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: 'You must be logged in' },
-        { status: 401 }
-      )
-    }
-
     // Step 2 — Read the request body
     const body = await request.json()
     const { name, description, clientName, clientEmail } = body
@@ -40,7 +29,8 @@ export async function POST(request) {
     // Step 4 — Find which workspace this user belongs to.
     // Throws NotFoundError (-> 404, via handleApiError) if somehow
     // missing — see the signup-flow gap flagged in chat.
-    const { workspaceId } = await requireWorkspaceMembership(session.user.id)
+    const { workspaceId } = activeWorkspace
+    const targetDeliveryDate = parseInput(optionalProjectDate, body.targetDeliveryDate) ?? null
 
     // Step 5 — Check limits, create the project, AND auto-stage the
     // creator as PROJECT_MANAGER on it — all inside one transaction,
@@ -58,10 +48,18 @@ export async function POST(request) {
         throw new LimitExceededError(clientCheck.reason)
       }
 
+      const createdAt = new Date()
+      const startDate = new Date(createdAt)
+      startDate.setUTCHours(0, 0, 0, 0)
+      assertProjectDateOrder(startDate, targetDeliveryDate)
+
       const created = await tx.project.create({
         data: {
           name,
           description: description || null,
+          createdAt,
+          startDate,
+          targetDeliveryDate,
           userId: session.user.id, // kept: records who created it
           workspaceId,             // the actual owner for billing/limits
           githubWebhookSecret: crypto.randomBytes(32).toString('hex'),
@@ -115,4 +113,4 @@ export async function POST(request) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

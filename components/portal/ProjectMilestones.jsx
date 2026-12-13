@@ -1,44 +1,111 @@
-// components/portal/ProjectMilestones.jsx
-// The project timeline. Every milestone is a row; a milestone that is
-// IN_REVIEW expands into a DeliveryCard where the client approves it or asks
-// for changes.
-//
-// DeliveryCard can show the Decision Map: when the delivery image has
-// annotations, it renders with numbered pins. Each pin opens a note explaining
-// the decision behind it, viewed pins turn green, and once every pin has been
-// read a "ready to approve" message appears.
+// The client timeline keeps each milestone's review, activity and files together.
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
-import {
-  Check, CheckCheck, CheckCircle2, ChevronDown, ChevronUp, Download,
-  ExternalLink, ListChecks, Paperclip, X, XCircle,
-} from 'lucide-react'
-import { formatDate, formatSize } from '@/components/dashboard/requests/request-format'
-import { timeAgo } from '@/lib/portal-format'
-import { Badge, Button, Card, CardBody, CardHeader, Eyebrow, FieldLabel, controlClass, focusRing } from './ui'
+import { Check, CheckCircle2, ChevronDown, Paperclip, X, XCircle } from 'lucide-react'
+import { plural } from '@/components/dashboard/requests/request-format'
+import { buildMilestoneEntry, milestoneAnchor, milestoneIdFromHash, timelineOwner } from '@/lib/portal-milestones'
+import { formatDateTime, timeAgo } from '@/lib/portal-format'
+import { useNow } from '@/lib/use-now'
+import { cn } from '@/lib/utils'
+import Avatar, { AvatarStack } from './Avatar'
+import { Button, Eyebrow, controlClass, focusRing } from './ui'
+import FileCard from './milestone-updates/FileCard'
+import MediaLightbox from './milestone-updates/MediaLightbox'
+import MediaPreview from './milestone-updates/MediaPreview'
+import MilestoneFiles from './milestone-updates/MilestoneFiles'
+import MilestoneUpdates from './milestone-updates/MilestoneUpdates'
 
-// ── Timeline nodes ────────────────────────────────────────────────────────────
+const defaultOwner = timelineOwner()
+const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
-function Node({ status }) {
+function dateText(value) {
+  const date = value ? new Date(value) : null
+  return date && Number.isFinite(date.getTime()) ? shortDate.format(date) : ''
+}
+
+// Due dates are stored as calendar days at UTC midnight. Use the viewer's
+// calendar day for overdue checks so western time zones don't lose a day.
+function pastDue(value, now) {
+  if (!value || now === null) return false
+  const today = new Date(now)
+  return new Date(value).getTime() < Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+}
+
+function statusLabel(status, onHold) {
+  if (status === 'COMPLETED') return 'Approved'
+  if (status === 'IN_REVIEW') return onHold ? 'Review paused' : 'In review'
+  if (status === 'IN_PROGRESS') return onHold ? 'Paused' : 'In progress'
+  return 'Upcoming'
+}
+
+function StatusIcon({ status }) {
+  const circle = 'relative grid size-5 shrink-0 place-items-center overflow-hidden rounded-full'
   if (status === 'COMPLETED') {
     return (
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fp-portal-success text-white">
-        <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+      <span aria-hidden="true" className={cn(circle, 'bg-fp-portal-success text-fp-portal-surface')}>
+        <Check className="size-3.5" strokeWidth={3} />
       </span>
     )
   }
-  if (status === 'IN_PROGRESS' || status === 'IN_REVIEW') {
+  if (status === 'IN_PROGRESS') {
     return (
-      <span className="relative flex h-6 w-6 items-center justify-center">
-        <span className="absolute inline-flex h-full w-full rounded-full bg-fp-portal-accent opacity-25 motion-safe:animate-ping" />
-        <span className="relative inline-flex h-3.5 w-3.5 rounded-full bg-fp-portal-accent ring-4 ring-fp-portal-surface" />
+      <span aria-hidden="true" className={cn(circle, 'border-2 border-fp-portal-accent')}>
+        <span className="absolute inset-y-0 left-0 w-1/2 bg-fp-portal-accent" />
       </span>
     )
   }
-  return <span className="block h-6 w-6 rounded-full border-2 border-fp-portal-border bg-fp-portal-surface" />
+  if (status === 'IN_REVIEW') {
+    return (
+      <span aria-hidden="true" className={cn(circle, 'border-2 border-fp-portal-border-control')}>
+        <span className="size-1.5 rounded-full bg-fp-portal-text-secondary" />
+      </span>
+    )
+  }
+  return <span aria-hidden="true" className={cn(circle, 'border border-dashed border-fp-portal-border-control')} />
+}
+
+function TimelineSummary({ milestones, onHold }) {
+  const review = milestones.find((milestone) => milestone.status === 'IN_REVIEW')
+  const current = milestones.find((milestone) => milestone.status !== 'COMPLETED')
+  const done = milestones.filter((milestone) => milestone.status === 'COMPLETED').length
+  const active = milestones.filter((milestone) => milestone.status === 'IN_PROGRESS' || milestone.status === 'IN_REVIEW').length
+  const total = milestones.length
+  const due = dateText(current?.dueDate)
+  const summary = done + ' of ' + total + ' milestones complete'
+
+  return (
+    <header className="space-y-3 px-4 py-4 sm:px-5">
+      <div>
+        <h2 id="timeline-title" className="text-base font-semibold tabular-nums text-fp-portal-text-primary">{summary}</h2>
+        <p className={cn('mt-0.5 wrap-anywhere text-[13px] tabular-nums', review && !onHold ? 'text-fp-portal-accent-strong' : 'text-fp-portal-text-secondary')}>
+          {review ? (onHold ? 'Review paused: ' : 'Waiting on you: ') + review.title
+            : current ? 'Now: ' + current.title + (due ? ' · due ' + due : '')
+            : 'All milestones complete'}
+        </p>
+      </div>
+      <div
+        role="img"
+        aria-label={summary + ', ' + active + ' in progress or in review'}
+        className={cn('flex h-1.5', total > 12 ? 'overflow-hidden rounded-md bg-fp-portal-raised' : 'gap-1')}
+      >
+        {total > 12 ? (
+          <>
+            {done > 0 && <span className="bg-fp-portal-success" style={{ width: 100 * done / total + '%' }} />}
+            {active > 0 && <span className="bg-fp-portal-accent" style={{ width: 100 * active / total + '%' }} />}
+          </>
+        ) : milestones.map(({ id, status }) => (
+          <span
+            key={id}
+            className={cn('min-w-0 flex-1 rounded-sm', status === 'COMPLETED' ? 'bg-fp-portal-success'
+              : status === 'IN_PROGRESS' || status === 'IN_REVIEW' ? 'bg-fp-portal-accent' : 'bg-fp-portal-raised')}
+          />
+        ))}
+      </div>
+    </header>
+  )
 }
 
 // ── Decision Map ──────────────────────────────────────────────────────────────
@@ -188,88 +255,27 @@ function AnnotationViewer({ imageUrl, imageName, annotations }) {
   )
 }
 
-// ── DeliveryCard ──────────────────────────────────────────────────────────────
-// Replaces the simple row when milestone.status === 'IN_REVIEW'.
-
-function DeliveryFile({ milestone, annotations }) {
-  if (!milestone.deliveryFileUrl) return null
-
-  const isImage = milestone.deliveryFileType?.startsWith('image/')
-
-  // Image with annotations: the Decision Map viewer.
-  if (isImage && annotations.length > 0) {
-    return (
-      <AnnotationViewer
-        imageUrl={milestone.deliveryFileUrl}
-        imageName={milestone.deliveryFileName}
-        annotations={annotations}
-      />
-    )
+function DeliveryFile({ milestone, file, onOpen }) {
+  const annotations = Array.isArray(milestone.deliveryAnnotations) ? milestone.deliveryAnnotations : []
+  if (file.kind === 'image' && annotations.length > 0) {
+    return <AnnotationViewer imageUrl={file.url} imageName={milestone.deliveryFileName} annotations={annotations} />
   }
-
-  // Image without annotations: preview that opens full size.
-  if (isImage) {
-    return (
-      <a
-        href={milestone.deliveryFileUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`group block overflow-hidden rounded-xl border border-fp-portal-border ${focusRing}`}
-      >
-        <img
-          src={milestone.deliveryFileUrl}
-          alt={milestone.deliveryFileName ?? 'Deliverable'}
-          className="max-h-72 w-full object-cover transition-opacity group-hover:opacity-90"
-        />
-        <span className="flex items-center gap-2 bg-fp-portal-raised px-3.5 py-2.5 text-xs text-fp-portal-text-secondary">
-          <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{milestone.deliveryFileName}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-1">
-            View full size <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </span>
-        </span>
-      </a>
-    )
-  }
-
-  // Any other file: download chip.
-  return (
-    <a
-      href={milestone.deliveryFileUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`flex items-center gap-3 rounded-xl border border-fp-portal-border bg-fp-portal-bg px-4 py-3 transition-colors hover:bg-fp-portal-raised ${focusRing}`}
-    >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fp-portal-accent/10 text-fp-portal-accent-strong">
-        <Download className="h-[18px] w-[18px]" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-fp-portal-text-primary">
-          {milestone.deliveryFileName ?? 'Download file'}
-        </span>
-        <span className="block text-xs text-fp-portal-text-muted">Opens in a new tab</span>
-      </span>
-    </a>
-  )
+  return file.kind === 'image'
+    ? <MediaPreview file={file} onOpen={(trigger) => onOpen(file.id, trigger)} />
+    : <FileCard file={file} />
 }
 
-function DeliveryCard({ milestone, token }) {
+function DeliveryCard({ milestone, file, owner, token, onHold, onOpen }) {
   const router = useRouter()
   const checklistId = useId()
   const reasonId = useId()
-  const workLogId = useId()
 
   const [checkedItems, setCheckedItems] = useState(new Set())
-  const [isWorkLogOpen, setIsWorkLogOpen] = useState(false)
   const [isRejecting, setIsRejecting] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
   const checklist = milestone.deliveryChecklist ?? []
-  const workLog = milestone.milestoneUpdates ?? []
-
-  // Prisma returns null for older milestones; always work with an array.
-  const annotations = Array.isArray(milestone.deliveryAnnotations) ? milestone.deliveryAnnotations : []
 
   const toggleCheck = (index) => {
     setCheckedItems((prev) => {
@@ -289,8 +295,9 @@ function DeliveryCard({ milestone, token }) {
         action: 'approve',
       })
       router.refresh()
-    } catch {
-      alert('Failed to approve. Please try again.')
+    } catch (error) {
+      if (error?.response?.status === 409) router.refresh()
+      else alert('Failed to approve. Please try again.')
     } finally {
       setIsLoading(false)
     }
@@ -312,36 +319,42 @@ function DeliveryCard({ milestone, token }) {
       setIsRejecting(false)
       setRejectReason('')
       router.refresh()
-    } catch {
-      alert('Failed to submit feedback. Please try again.')
+    } catch (error) {
+      if (error?.response?.status === 409) router.refresh()
+      else alert('Failed to submit feedback. Please try again.')
     } finally {
       setIsLoading(false)
     }
   }
 
   return (
-    <div className="rounded-xl border border-fp-portal-accent/30 bg-fp-portal-surface shadow-fp-card">
-      <div className="p-4 sm:p-5">
-        <Badge tone="accent">Ready for your review</Badge>
+    <section aria-label="Delivery for review" className="min-w-0 rounded-md border border-fp-portal-accent/40 bg-fp-portal-surface p-3 sm:p-4">
+      <div>
+        <div className="flex items-center gap-2">
+          <Avatar name={owner.name} src={owner.avatarUrl} size={24} />
+          <p className="min-w-0 wrap-anywhere text-[13px] text-fp-portal-text-secondary">
+            <span className="font-semibold text-fp-portal-text-primary">{owner.name}</span> sent this for review
+          </p>
+        </div>
 
-        <h3 className="mt-3 font-display text-xl font-medium leading-snug text-fp-portal-text-primary">
+        <h4 className="mt-3 wrap-anywhere text-lg font-semibold leading-snug text-fp-portal-text-primary">
           {milestone.deliveryHeadline ?? milestone.title}
-        </h3>
+        </h4>
 
         {milestone.deliverySummary && (
-          <p className="mt-2 text-sm leading-relaxed text-fp-portal-text-secondary">{milestone.deliverySummary}</p>
+          <p className="mt-2 max-w-prose whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-fp-portal-text-secondary">{milestone.deliverySummary}</p>
         )}
 
-        {milestone.deliveryFileUrl && (
+        {file && (
           <div className="mt-4">
-            <DeliveryFile milestone={milestone} annotations={annotations} />
+            <DeliveryFile milestone={milestone} file={file} onOpen={onOpen} />
           </div>
         )}
 
         {checklist.length > 0 && (
           <div className="mt-5">
-            <Eyebrow id={checklistId} className="mb-3">Before you approve, please check</Eyebrow>
-            <ul role="group" aria-labelledby={checklistId} className="space-y-2">
+            <h5 id={checklistId} className="mb-1 text-sm font-semibold text-fp-portal-text-primary">{onHold ? 'Review checklist' : 'Before you approve, please check'}</h5>
+            <ul role="group" aria-labelledby={checklistId} className="divide-y divide-fp-portal-border">
               {checklist.map((item, index) => {
                 const isChecked = checkedItems.has(index)
                 return (
@@ -350,18 +363,15 @@ function DeliveryCard({ milestone, token }) {
                       type="button"
                       role="checkbox"
                       aria-checked={isChecked}
+                      disabled={onHold}
                       onClick={() => toggleCheck(index)}
-                      className={`flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 ${focusRing} ${
-                        isChecked
-                          ? 'border-fp-portal-accent/40 bg-fp-portal-accent/5'
-                          : 'border-fp-portal-border bg-fp-portal-surface hover:bg-fp-portal-raised'
-                      }`}
+                      className={cn('flex min-h-11 w-full items-center gap-2 rounded-md px-1 py-2 text-left enabled:cursor-pointer enabled:hover:bg-fp-portal-raised/50', focusRing)}
                     >
                       <span
                         aria-hidden="true"
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors duration-150 ${
                           isChecked
-                            ? 'border-fp-portal-accent-strong bg-fp-portal-accent-strong text-white'
+                            ? 'border-fp-portal-border-control bg-fp-portal-raised text-fp-portal-text-primary'
                             : 'border-fp-portal-border-control bg-fp-portal-surface'
                         }`}
                       >
@@ -376,16 +386,16 @@ function DeliveryCard({ milestone, token }) {
           </div>
         )}
 
-        <div className="mt-5">
+        {!onHold && <div className="mt-5">
           {!isRejecting ? (
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
-              <Button icon={XCircle} className="sm:flex-1" disabled={isLoading} onClick={() => setIsRejecting(true)}>
+              <Button icon={XCircle} className="rounded-md sm:min-h-11 sm:flex-1" disabled={isLoading} onClick={() => setIsRejecting(true)}>
                 Request changes
               </Button>
               <Button
-                variant="success"
+                variant="primary"
                 icon={CheckCircle2}
-                className="sm:flex-1"
+                className="rounded-md text-fp-portal-surface sm:min-h-11 sm:flex-1"
                 loading={isLoading}
                 onClick={handleApprove}
               >
@@ -393,19 +403,19 @@ function DeliveryCard({ milestone, token }) {
               </Button>
             </div>
           ) : (
-            <div className="rounded-xl border border-fp-portal-border bg-fp-portal-bg p-4">
-              <FieldLabel htmlFor={reasonId}>What needs to change?</FieldLabel>
+            <div className="border-t border-fp-portal-border pt-4">
+              <label htmlFor={reasonId} className="mb-2 block text-sm font-semibold text-fp-portal-text-primary">What needs to change?</label>
               <textarea
                 id={reasonId}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 placeholder="e.g. The colour scheme doesn't match our brand guidelines."
                 rows={3}
-                className={controlClass}
+                className={cn(controlClass, 'rounded-md')}
               />
               <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row">
                 <Button
-                  className="sm:flex-1"
+                  className="rounded-md sm:min-h-11 sm:flex-1"
                   onClick={() => {
                     setIsRejecting(false)
                     setRejectReason('')
@@ -414,8 +424,8 @@ function DeliveryCard({ milestone, token }) {
                   Cancel
                 </Button>
                 <Button
-                  variant="danger"
-                  className="sm:flex-1"
+                  variant="primary"
+                  className="rounded-md text-fp-portal-surface sm:min-h-11 sm:flex-1"
                   loading={isLoading}
                   disabled={!rejectReason.trim()}
                   onClick={handleReject}
@@ -425,121 +435,250 @@ function DeliveryCard({ milestone, token }) {
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
-        {workLog.length > 0 && (
-          <div className="mt-5 border-t border-fp-portal-border pt-4">
-            <button
-              type="button"
-              aria-expanded={isWorkLogOpen}
-              aria-controls={workLogId}
-              onClick={() => setIsWorkLogOpen((open) => !open)}
-              className={`flex min-h-9 items-center gap-1.5 rounded-lg text-sm font-semibold text-fp-portal-text-secondary transition-colors hover:text-fp-portal-text-primary ${focusRing}`}
-            >
-              {isWorkLogOpen ? (
-                <ChevronUp className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              )}
-              {isWorkLogOpen ? 'Hide' : 'View'} work log ({workLog.length} {workLog.length === 1 ? 'entry' : 'entries'})
-            </button>
-
-            {isWorkLogOpen && (
-              <ul id={workLogId} className="mt-3 space-y-3">
-                {workLog.map((entry) => (
-                  <li key={entry.id} className="flex gap-3">
-                    <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-fp-portal-accent/50" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm leading-relaxed text-fp-portal-text-secondary">{entry.note}</p>
-                      {entry.fileUrl && (
-                        <a
-                          href={entry.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded text-xs font-medium text-fp-portal-accent-strong hover:underline ${focusRing}`}
-                        >
-                          <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{entry.fileName}</span>
-                          {entry.fileSize && <span className="shrink-0 text-fp-portal-text-muted">{formatSize(entry.fileSize)}</span>}
-                        </a>
-                      )}
-                      <p className="mt-1 text-xs text-fp-portal-text-muted">{timeAgo(entry.createdAt)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
       </div>
+    </section>
+  )
+}
+
+function Delivered({ milestone, file, onOpen }) {
+  const { deliveryHeadline, deliverySummary } = milestone
+  const approved = dateText(milestone.approvedAt ?? milestone.completedAt)
+  return (
+    <section aria-label="Delivered" className="min-w-0 space-y-2">
+      <h4 className="text-sm font-semibold text-fp-portal-text-primary">
+        {milestone.status === 'COMPLETED' ? 'Delivered' : 'Last delivery'}
+      </h4>
+      {deliveryHeadline && <p className="wrap-anywhere text-base font-semibold text-fp-portal-text-primary">{deliveryHeadline}</p>}
+      {deliverySummary && (
+        <p className="max-w-prose whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-fp-portal-text-secondary">{deliverySummary}</p>
+      )}
+      {file && <DeliveryFile milestone={milestone} file={file} onOpen={onOpen} />}
+      {milestone.status === 'COMPLETED' && approved && (
+        <p className="text-[13px] font-medium tabular-nums text-fp-portal-success">Approved on {approved}</p>
+      )}
+    </section>
+  )
+}
+
+function MilestoneDetails({ entry, now, onHold }) {
+  const { milestone, updates, files } = entry
+  const complete = milestone.status === 'COMPLETED'
+  const date = dateText(complete ? milestone.approvedAt ?? milestone.completedAt : milestone.dueDate)
+  const last = updates[0]?.createdAt
+  const details = [
+    ['Status', statusLabel(milestone.status, onHold)],
+    ...(date ? [[complete ? 'Approved' : 'Due', date]] : []),
+    ...(last && now !== null ? [['Last update', <time key="last-update" dateTime={new Date(last).toISOString()} title={formatDateTime(last)}>{timeAgo(last, { now })}</time>]] : []),
+    ['Updates', updates.length],
+    ['Files', files.length],
+  ]
+
+  return (
+    <section aria-label="Details" className="min-w-0">
+      <h4 className="text-sm font-semibold text-fp-portal-text-primary">Details</h4>
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px] lg:block lg:space-y-2">
+        {details.map(([label, value]) => (
+          <div key={label} className="min-w-0 lg:flex lg:justify-between lg:gap-2">
+            <dt className="text-fp-portal-text-muted">{label}</dt>
+            <dd className={cn('wrap-anywhere font-medium tabular-nums lg:text-right', label === 'Status' && complete ? 'text-fp-portal-success' : 'text-fp-portal-text-primary')}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function MilestonePeople({ people }) {
+  if (!people.length) return null
+  return (
+    <section aria-label="People" className="min-w-0">
+      <h4 className="text-sm font-semibold text-fp-portal-text-primary">People</h4>
+      <div className="mt-2 flex items-start gap-3">
+        <AvatarStack people={people} />
+        <p className="min-w-0 wrap-anywhere text-[13px] text-fp-portal-text-secondary">
+          {people.map((person) => person.name).join(', ')}
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function MilestonePanel({ entry, owner, token, onHold, now }) {
+  const { milestone, description, hasDelivery, deliveryFile, updates, files, people } = entry
+  const [preview, setPreview] = useState(null)
+  const visuals = files.filter((file) => file.kind === 'image' || file.kind === 'video')
+  const activeIndex = preview ? visuals.findIndex((file) => file.id === preview.id) : -1
+  const isReview = milestone.status === 'IN_REVIEW'
+  const hasLead = isReview || hasDelivery || Boolean(description)
+
+  function openFile(id, trigger) {
+    setPreview({ id, trigger })
+  }
+
+  return (
+    <div className="grid min-w-0 gap-y-5 lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
+      {hasLead && (
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+          {isReview ? <DeliveryCard milestone={milestone} file={deliveryFile} owner={owner} token={token} onHold={onHold} onOpen={openFile} />
+            : hasDelivery && <Delivered milestone={milestone} file={deliveryFile} onOpen={openFile} />}
+          {description && <p className="max-w-prose wrap-anywhere text-sm leading-relaxed text-fp-portal-text-secondary">{description}</p>}
+        </div>
+      )}
+      <div className="lg:hidden"><MilestoneDetails entry={entry} now={now} onHold={onHold} /></div>
+      <div className={cn('min-w-0 lg:col-start-1', hasLead ? 'lg:row-start-2' : 'lg:row-start-1 lg:row-span-2')}>
+        <MilestoneUpdates updates={updates} now={now} onOpen={openFile} />
+      </div>
+      <aside aria-label="Milestone information" className="min-w-0 space-y-5 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start">
+        <div className="hidden lg:block"><MilestoneDetails entry={entry} now={now} onHold={onHold} /></div>
+        <MilestoneFiles files={files} onOpen={openFile} />
+        <MilestonePeople people={people} />
+      </aside>
+      {activeIndex >= 0 && (
+        <MediaLightbox
+          items={visuals}
+          activeIndex={activeIndex}
+          trigger={preview.trigger}
+          onNavigate={(index) => setPreview({ ...preview, id: visuals[index].id })}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </div>
   )
 }
 
-// ── Timeline ──────────────────────────────────────────────────────────────────
+function MilestoneRow({ entry, open, onToggle, now, onHold, children }) {
+  const { milestone, updates, files, people, canExpand } = entry
+  const anchor = milestoneAnchor(milestone.id)
+  const titleId = anchor + '-title'
+  const panelId = anchor + '-content'
+  const complete = milestone.status === 'COMPLETED'
+  const review = milestone.status === 'IN_REVIEW' && !onHold
+  const date = dateText(complete ? milestone.approvedAt ?? milestone.completedAt : milestone.dueDate)
+  const status = statusLabel(milestone.status, onHold)
+  const overdue = !complete && pastDue(milestone.dueDate, now)
+  const counts = plural(updates.length, 'update') + ' · ' + plural(files.length, 'file')
 
-function MilestoneSummary({ milestone }) {
-  const { status } = milestone
-
-  return (
-    <div className="pt-0.5">
-      <p
-        className={`text-sm font-semibold leading-snug ${
-          status === 'PENDING' ? 'text-fp-portal-text-secondary' : 'text-fp-portal-text-primary'
-        }`}
-      >
-        {milestone.title}
-      </p>
-
-      {status === 'COMPLETED' && (
-        <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-fp-portal-success">
-          <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Approved{milestone.completedAt && ` · ${formatDate(milestone.completedAt)}`}
-        </p>
-      )}
-      {status === 'IN_PROGRESS' && (
-        <p className="mt-1 text-xs text-fp-portal-text-secondary">Currently being worked on</p>
-      )}
-      {status === 'PENDING' && (
-        <p className="mt-1 text-xs text-fp-portal-text-muted">
-          {milestone.dueDate ? `Due ${formatDate(milestone.dueDate)}` : 'Not started yet'}
-        </p>
-      )}
-    </div>
-  )
-}
-
-export default function ProjectMilestones({ milestones, token }) {
-  if (!milestones || milestones.length === 0) return null
-
-  return (
-    <Card as="section" aria-labelledby="timeline-title">
-      <CardHeader icon={ListChecks} titleId="timeline-title" title="Milestones" count={milestones.length} />
-
-      <CardBody>
-        <ol className="relative space-y-7">
-          {/* Rail behind the nodes; each node sits on a surface-coloured halo. */}
-          {milestones.length > 1 && (
-            <span aria-hidden="true" className="absolute bottom-3 left-[11px] top-3 w-px bg-fp-portal-border" />
+  const content = (
+    <>
+      <StatusIcon status={milestone.status} />
+      <span className="min-w-0 flex-1">
+        <span id={titleId} className="block wrap-anywhere text-sm font-medium text-fp-portal-text-primary">{milestone.title}</span>
+        <span className="flex flex-wrap gap-x-1.5 text-[13px] font-normal tabular-nums text-fp-portal-text-muted">
+          <span className={cn(complete && 'text-fp-portal-success')}>
+            {complete && date ? 'Approved ' + date : status}
+          </span>
+          {!complete && date && <span>· Due {date}</span>}
+          {overdue && <span className="font-semibold text-fp-portal-warning">· Overdue</span>}
+          {canExpand && <span className={cn('sm:hidden', overdue && 'basis-full')}>{overdue ? counts : '· ' + counts}</span>}
+        </span>
+      </span>
+      {canExpand && (
+        <>
+          {review && (
+            <span className="hidden shrink-0 rounded-md bg-fp-portal-accent/10 px-2 py-1 text-xs font-semibold text-fp-portal-accent-strong sm:inline">
+              Needs your review
+            </span>
           )}
+          <span className="hidden shrink-0 items-center gap-2 sm:flex">
+            <AvatarStack people={people} size={20} />
+            <span className="text-xs font-normal tabular-nums text-fp-portal-text-muted">{counts}</span>
+          </span>
+          <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-fp-portal-text-secondary', open && 'rotate-180')} />
+        </>
+      )}
+    </>
+  )
+  const rowClass = 'flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left sm:px-5'
+  return (
+    <li id={anchor} className="min-w-0 scroll-mt-6 border-t border-fp-portal-border max-lg:scroll-mt-20">
+      <h3 className="min-w-0">
+        {canExpand ? (
+          <button
+            type="button"
+            aria-labelledby={titleId}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={onToggle}
+            className={cn(rowClass, 'cursor-pointer rounded-md hover:bg-fp-portal-raised/50 focus-visible:-outline-offset-2', focusRing)}
+          >
+            {content}
+          </button>
+        ) : <span className={rowClass}>{content}</span>}
+      </h3>
+      {canExpand && (
+        <div
+          id={panelId}
+          role="region"
+          aria-labelledby={titleId}
+          hidden={!open}
+          className="border-t border-fp-portal-border py-4 pr-4 pl-12 sm:pr-5 sm:pl-13 lg:py-5"
+        >
+          {/* Mount only the open panel so closed files don't load. */}
+          {open && <div className="fp-rise min-w-0">{children}</div>}
+        </div>
+      )}
+    </li>
+  )
+}
 
-          {milestones.map((milestone) => (
-            <li key={milestone.id} className="relative flex gap-4">
-              <span aria-hidden="true" className="relative z-10 mt-0.5 shrink-0 bg-fp-portal-surface">
-                <Node status={milestone.status} />
-              </span>
+export default function ProjectMilestones({ milestones = [], owner = defaultOwner, token, onHold = false }) {
+  const now = useNow()
+  const [selection, setSelection] = useState(undefined)
+  const [linkedRow, setLinkedRow] = useState(null)
+  const defaultOpen = milestones.find((milestone) => milestone.status === 'IN_REVIEW')
+    ?? milestones.find((milestone) => milestone.status === 'IN_PROGRESS' && milestone.milestoneUpdates?.length)
+  const openId = selection === undefined ? defaultOpen?.id : selection
 
-              <div className="min-w-0 flex-1">
-                {milestone.status === 'IN_REVIEW' ? (
-                  <DeliveryCard milestone={milestone} token={token} />
-                ) : (
-                  <MilestoneSummary milestone={milestone} />
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-      </CardBody>
-    </Card>
+  // Read the hash after hydration. PortalShell reveals Timeline for these links.
+  useEffect(() => {
+    function followLink() {
+      const id = milestoneIdFromHash(window.location.hash)
+      if (id && document.getElementById(milestoneAnchor(id))) {
+        setSelection(id)
+        setLinkedRow({ id })
+      }
+    }
+    followLink()
+    window.addEventListener('hashchange', followLink)
+    window.addEventListener('popstate', followLink)
+    return () => {
+      window.removeEventListener('hashchange', followLink)
+      window.removeEventListener('popstate', followLink)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!linkedRow) return
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(milestoneAnchor(linkedRow.id))?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [linkedRow])
+
+  function toggle(id) {
+    const next = openId === id ? null : id
+    setSelection(next)
+    // Keep Timeline active on refresh when the client closes the accordion.
+    window.history.replaceState(null, '', next ? '#' + milestoneAnchor(next) : '#timeline')
+  }
+
+  if (!milestones.length) return null
+  return (
+    <section aria-labelledby="timeline-title" className="min-w-0 rounded-lg border border-fp-portal-border bg-fp-portal-surface">
+      <TimelineSummary milestones={milestones} onHold={onHold} />
+      <ol>
+        {milestones.map((milestone) => {
+          const entry = buildMilestoneEntry(milestone, owner)
+          const open = entry.canExpand && openId === milestone.id
+          return (
+            <MilestoneRow key={milestone.id} entry={entry} open={open} onToggle={() => toggle(milestone.id)} now={now} onHold={onHold}>
+              {open && <MilestonePanel entry={entry} owner={owner} token={token} onHold={onHold} now={now} />}
+            </MilestoneRow>
+          )
+        })}
+      </ol>
+    </section>
   )
 }

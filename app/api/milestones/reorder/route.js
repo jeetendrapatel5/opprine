@@ -15,23 +15,17 @@
 // each drag (slow, wasteful, risk of partial failure). One batch call is atomic.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from "@/lib/auth"
 import prisma from '@/lib/prisma'
 import { requireProjectMembership } from '@/lib/project'
 import { can } from '@/lib/project-permissions'
 import { ForbiddenError } from '@/lib/errors'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function PATCH(request) {
+export const PATCH = withActiveSubscription(async (request, _context, { session, membership: activeWorkspace }) => {
   try {
     // Step 1 — Auth check
-    const session = await getServerSession(authOptions)
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     // Step 2 — Read body
     // orderedIds = array of milestone IDs in the new order the freelancer wants
     // Example: ["clx1", "clx3", "clx2"] means clx1 is now first, clx3 second, etc.
@@ -79,6 +73,7 @@ export async function PATCH(request) {
     // silently broken for implicit Owner/Admin access the moment
     // requireProjectMembership stopped hardcoding that role string —
     // this was one of the exact call sites that grep was for.
+    await requireProjectInWorkspace(projectId, activeWorkspace.workspaceId)
     const membership = await requireProjectMembership(session.user.id, projectId)
     if (!can(membership.role, 'manageMilestones')) {
       throw new ForbiddenError('You do not have permission to reorder milestones on this project.')
@@ -102,4 +97,4 @@ export async function PATCH(request) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

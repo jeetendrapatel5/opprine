@@ -1,9 +1,8 @@
 // Real path: app/api/tasks/[id]/route.js  (PATCH update, DELETE)
 
+import { withActiveSubscription, requireProjectInWorkspace } from '@/lib/billing/protect'
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { requireProjectMembership } from "@/lib/project";
 import { handleApiError } from "@/lib/http-errors";
 import { ForbiddenError } from "@/lib/errors";
@@ -23,13 +22,8 @@ async function assertAssignable(userId, projectId) {
   }
 }
 
-export async function PATCH(request, { params }) {
+export const PATCH = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id } = await params;
 
     const task = await prisma.task.findUnique({
@@ -47,6 +41,7 @@ export async function PATCH(request, { params }) {
     // If you'd rather restrict edits to just the assignee/creator, this
     // is the line to change — that was the open question you left as
     // "keep open" for now.
+    await requireProjectInWorkspace(projectId, activeWorkspace.workspaceId)
     await requireProjectMembership(session.user.id, projectId);
 
     const body = await request.json();
@@ -78,15 +73,10 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})
 
-export async function DELETE(request, { params }) {
+export const DELETE = withActiveSubscription(async (request, { params }, { session, membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id } = await params;
 
     const task = await prisma.task.findUnique({
@@ -98,6 +88,7 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
+    await requireProjectInWorkspace(task.milestone.projectId, activeWorkspace.workspaceId)
     await requireProjectMembership(session.user.id, task.milestone.projectId);
 
     await prisma.task.delete({ where: { id } });
@@ -107,4 +98,4 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     return handleApiError(error);
   }
-}
+})

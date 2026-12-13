@@ -12,25 +12,18 @@
 // Thin wrapper around createWorkspaceForUser, which does the actual
 // work: makes the Workspace row, makes the caller OWNER, sets it active.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import {
-  requireWorkspaceMembership,
   listWorkspaceMembers,
   createWorkspaceForUser,
 } from '@/lib/workspace'
 import { getEntitlements } from '@/lib/billing/entitlements'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function GET() {
+export const GET = withActiveSubscription(async (_request, _context, { membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session) {
-      return NextResponse.json({ error: 'You must be logged in' }, { status: 401 })
-    }
-
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
 
     const [members, entitlements] = await Promise.all([
       listWorkspaceMembers(membership.workspaceId),
@@ -49,15 +42,10 @@ export async function GET() {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})
 
-export async function POST(request) {
+export const POST = withActiveSubscription(async (request, _context, { session }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session) {
-      return NextResponse.json({ error: 'You must be logged in' }, { status: 401 })
-    }
-
     const body = await request.json().catch(() => ({}))
     const name = typeof body.name === 'string' ? body.name.trim() : ''
 
@@ -71,4 +59,4 @@ export async function POST(request) {
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

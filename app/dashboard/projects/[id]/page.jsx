@@ -5,27 +5,35 @@ import { authOptions } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import prisma from '@/lib/prisma'
 import { getProjectAccess } from '@/lib/project'
-import { requireWorkspaceMembership } from '@/lib/workspace'
+import { requirePaidDashboardWorkspace } from '@/lib/billing/protect'
 import { can } from '@/lib/project-permissions'
 import { getProjectBlockedLedger } from '@/lib/client-request-ledger'
 import { getEntitlements } from '@/lib/billing/entitlements'
 import { visibleProjectPanels } from '@/lib/project-panels'
-import Link from 'next/link'
-import { ArrowLeft, ChevronRight, Briefcase, ExternalLink, Star } from 'lucide-react'
+import { HOLD_REASON_MAX } from '@/lib/project-hold'
+import { getPendingProjectHoldRequest } from '@/lib/project-hold-requests'
 
 import ProjectTabs from '@/components/project/ProjectTabs'
+import { invoiceShareUrl } from '@/lib/invoice-payment-links'
+import { getInvoiceBankCurrency } from '@/lib/invoice-bank-transfer'
+import { ownerPaymentReportSelect } from '@/lib/invoice-payment-reports'
 import MilestoneManager from '@/components/dashboard/milestones'
 import ClientReviewCard from '@/components/dashboard/ClientReviewCard'
-import CopyButton from '@/components/project/CopyButton'
+import ProjectHeader from '@/components/project/ProjectHeader'
+import ProjectHoldControl from '@/components/project/ProjectHoldControl'
+import ProjectHoldRequestReview from '@/components/project/ProjectHoldRequestReview'
 import GithubConnectPanel from '@/components/GithubConnectPanel'
 import ProjectPanelDialog from '@/components/ProjectPanelDialog'
 import RecentActivityPanel from '@/components/project/RecentActivityPanel'
 import ProjectMembersPanel from '@/components/ProjectMembersPanel'
 import ProjectMembersPrefetch from '@/components/ProjectMembersPrefetch'
 import ClientRequestsPanel from '@/components/dashboard/requests/ClientRequestsPanel'
+import UnseenClientRequestBadge from '@/components/dashboard/requests/UnseenClientRequestBadge'
 import ProjectAccessRestricted from '@/components/ProjectAccessRestricted'
 import ProjectSidebar from '@/components/project/ProjectSidebar'
 import ProjectInfoPanel from '@/components/project/ProjectInfoPanel'
+import ProjectScheduleSettings from '@/components/project/ProjectScheduleSettings'
+import { toDateInput } from '@/components/dashboard/requests/request-format'
 
 //Status config
 
@@ -39,7 +47,7 @@ const STATUS_CONFIG = {
     className: 'text-fp-accent',
   },
   ON_HOLD: {
-    label: 'On Hold',
+    label: 'On hold',
     className: 'text-fp-warning',
   },
 }
@@ -75,7 +83,7 @@ function formatDuration(days) {
 
 function buildPortalLink(magicToken) {
   const base = process.env.NEXTAUTH_URL
-  if (!base || !magicToken) return '#'
+  if (!base || !magicToken) return null
   return `${base}/portal/${magicToken}`
 }
 
@@ -114,21 +122,11 @@ export default async function ProjectPage({ params }) {
   const session = await getServerSession(authOptions)
   if (!session?.user?.id) redirect('/signin')
 
+  const activeWorkspace = await requirePaidDashboardWorkspace(session.user.id, id)
+
   // missing / outsider -> 404, unassigned workspace member -> restricted screen
   const access = await getProjectAccess(session.user.id, id)
   if (access.status === 'missing') notFound()
-
-  // active-workspace guard: runs after authz, grants nothing.
-  // stops another workspace's project rendering after a switch
-  // (direct link, refresh, 2nd tab). light query: no client/invoice data loaded.
-  const activeWorkspace = await requireWorkspaceMembership(session.user.id)
-  const projectWorkspace = await prisma.project.findUnique({
-    where: { id },
-    select: { workspaceId: true },
-  })
-  if (projectWorkspace?.workspaceId !== activeWorkspace.workspaceId) {
-    redirect('/dashboard')
-  }
 
   // in workspace but not assigned: nothing else is loaded
   if (access.status === 'restricted') return <ProjectAccessRestricted />
@@ -143,8 +141,14 @@ export default async function ProjectPage({ params }) {
   // string anywhere past this block.
   const canViewClient = can(role, 'viewClient')
   const canViewInvoices = can(role, 'viewInvoices')
+  const canCreateInvoices = can(role, 'createInvoices')
   const canManageGithubSecret = can(role, 'manageGithubWebhook')
   const canDraftShowcase = can(role, 'draftShowcase')
+  const canManageProjectSettings = can(role, 'manageProjectSettings')
+  const canHoldProject = can(role, 'project:hold')
+  const canResumeProject = can(role, 'project:resume')
+  const canViewHoldRequest = can(role, 'project:hold-request:view')
+  const canDecideHoldRequest = can(role, 'project:hold-request:decide')
 
   // CHANGED — client and invoices are now only INCLUDED in the query
   // at all if the role permits viewing them (same principle as
@@ -161,7 +165,13 @@ export default async function ProjectPage({ params }) {
   // them has to do its own permission check to avoid rendering client
   // or invoice data that was never in the object to begin with.
   const project = await prisma.project.findUnique({
-    where: { id },
+    where: { id, workspaceId: activeWorkspace.workspaceId },
+    omit: {
+      heldAt: true,
+      heldById: true,
+      holdReason: !canResumeProject,
+      statusBeforeHold: !canResumeProject,
+    },
     include: {
       client: canViewClient,
       updates: { orderBy: { createdAt: 'desc' } },
@@ -169,13 +179,24 @@ export default async function ProjectPage({ params }) {
       milestones: {
         orderBy: { order: 'asc' },
         include: {
-          milestoneUpdates: { orderBy: { createdAt: 'asc' } },
+          milestoneUpdates: {
+            orderBy: { createdAt: 'asc' },
+            include: { author: { select: { id: true, name: true } } },
+          },
           messages: { orderBy: { createdAt: 'asc' } }, // client thread — viewClientThread is true for every role, so always included
           invoices: canViewInvoices,
         },
       },
       invoices: canViewInvoices
-        ? { orderBy: { createdAt: 'desc' }, include: { milestone: { select: { title: true } } } }
+        ? {
+            orderBy: { createdAt: 'desc' },
+            include: {
+              milestone: { select: { title: true } },
+              paymentReports: can(role, 'reviewInvoicePayments') && {
+                where: { workspaceId: activeWorkspace.workspaceId, status: 'PENDING' }, take: 1, select: ownerPaymentReportSelect,
+              },
+            },
+          }
         : false,
     },
   })
@@ -190,13 +211,35 @@ export default async function ProjectPage({ params }) {
   // GithubConnectPanel below — never the raw `project` — so the real
   // secret never reaches this component's props for a PM or
   // Contributor.
+  const { holdReason, statusBeforeHold, ...projectForDisplay } = project
+  const invoiceBankCurrency = canCreateInvoices ? await getInvoiceBankCurrency(prisma, activeWorkspace.workspaceId) : null
   const displayProject = {
-    ...project,
+    ...projectForDisplay,
+    invoiceBankCurrency,
+    ...(canViewInvoices && canViewClient && {
+      invoices: project.invoices.map((invoice) => ({
+        ...invoice,
+        paymentUrl: invoiceShareUrl(project.client?.magicToken, invoice.id),
+      })),
+    }),
     githubWebhookSecret: canManageGithubSecret ? project.githubWebhookSecret : null,
   }
 
-  const portalLink = buildPortalLink(project.client?.magicToken)
+  const portalLink = canViewClient ? buildPortalLink(project.client?.magicToken) : null
   const status = STATUS_CONFIG[project.status] ?? STATUS_CONFIG.ACTIVE
+  const onHold = project.status === 'ON_HOLD'
+  const previousStatus = statusBeforeHold && statusBeforeHold !== 'ON_HOLD'
+    ? STATUS_CONFIG[statusBeforeHold]?.label
+    : null
+  const showHoldAction = onHold ? canResumeProject && previousStatus : canHoldProject
+  const pendingHoldRequest = canViewHoldRequest
+    ? await getPendingProjectHoldRequest({
+        actorId: session.user.id, projectId: id, workspaceId: activeWorkspace.workspaceId,
+      }).catch((error) => {
+        console.error('[project page] Could not load the pending hold request:', error.code ?? error.name)
+        return null
+      })
+    : null
   const { completed, total, progress } = getMilestoneProgress(project.milestones)
   const daysActive = daysSince(project.createdAt)
   const clientViewedText = canViewClient ? timeAgoShort(project.client?.lastViewedAt) : null
@@ -208,7 +251,7 @@ export default async function ProjectPage({ params }) {
   // route) — actively wrong information, not just a hidden detail.
   const clientName = canViewClient ? (project.client?.name ?? 'No client assigned') : 'Restricted'
 
-  const startedLabel = new Date(project.createdAt).toLocaleDateString('en-GB', {
+  const createdLabel = new Date(project.createdAt).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'short', year: 'numeric',
   })
 
@@ -236,7 +279,7 @@ export default async function ProjectPage({ params }) {
     // ProjectTabs has no way to know it should hide the Invoices tab
     // entirely for a Contributor, versus just rendering an empty one.
     canViewInvoices,
-    canCreateInvoices: can(role, 'createInvoices'),
+    canCreateInvoices,
     canEditInvoices: can(role, 'editInvoices'),
     // Client Requests panel (see lib/project-permissions.js)
     canViewClientRequests: can(role, 'viewClientRequests'),
@@ -270,6 +313,7 @@ export default async function ProjectPage({ params }) {
   // here simply show no value.
   const panelMeta = {
     activity: { text: String(project.updates.length) },
+    requests: permissions.canViewClientRequests ? { badge: <UnseenClientRequestBadge projectId={project.id} /> } : undefined,
     github: project.githubRepoName ? { text: 'Linked', dot: true } : { text: 'Not linked' },
   }
 
@@ -292,139 +336,32 @@ export default async function ProjectPage({ params }) {
 
   return (
     <div>
-      {/* ── BREADCRUMB ── */}
-      <div className="-mx-4 sm:-mx-6 px-4 sm:px-6 mb-6">
-        <div className="flex items-center gap-1.5 text-xs font-medium">
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-1 text-fp-text-tertiary hover:text-fp-text-secondary transition-colors duration-150"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Dashboard
-          </Link>
-          <ChevronRight className="w-3.5 h-3.5 text-fp-border" />
-          <span className="flex items-center gap-1.5 text-fp-text-secondary">
-            <Briefcase className="w-3.5 h-3.5 text-fp-text-tertiary" />
-            {project.name}
-          </span>
-        </div>
-      </div>
-
-      {/* ── PROJECT HEADER ── */}
-      <div id="overview" className="scroll-mt-24 mb-6">
-        {/* Title row */}
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-xl sm:text-3xl font-semibold text-fp-text-primary tracking-tight leading-tight">
-                {project.name}
-              </h1>
-              <span
-                className={`shrink-0 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-md ${status.className}`}
-              >
-                {status.label}
-              </span>
-
-              {/* NEW — compact client-engagement chip, promoted to
-                  header level. It reuses clientInitial / clientName /
-                  clientViewedText, which were already being computed
-                  above for the sidebar Client panel — no new query,
-                  no new derived value, just the same three variables
-                  rendered a second time. It sits behind the exact same
-                  canViewClient gate as the sidebar panel, so a
-                  Contributor without that permission sees nothing
-                  added here — not a broken or empty chip. The point:
-                  "who's the client, have they looked at anything
-                  recently" is answerable in one glance, without
-                  scrolling to the sidebar. Full email/contact detail
-                  still lives ONLY in the Client panel below — this
-                  chip deliberately does not repeat the email. */}
-              {canViewClient && (
-                <span className="shrink-0 inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full border border-fp-border bg-fp-surface text-[11px] text-fp-text-secondary">
-                  <span className="w-4 h-4 rounded-full bg-fp-accent/15 flex items-center justify-center text-[9px] font-bold text-fp-accent leading-none">
-                    {clientInitial}
-                  </span>
-                  {clientName}
-                  {clientViewedText && (
-                    <span className="text-fp-text-tertiary"> {clientViewedText}</span>
-                  )}
-                </span>
-              )}
-
-              {/* NEW — client review, promoted from the very bottom of
-                  the sidebar (it used to render under Project Story
-                  and two dialog triggers, in the "Actions" stack) up
-                  to header level, right next to Status. clientRating
-                  is a plain Int? column directly on Project, so — like
-                  githubWebhookSecret before displayProject existed —
-                  it's a scalar the current `include` block has no way
-                  to hide, and it's already being fetched and rendered
-                  today for every role via <ClientReviewCard project=
-                  {project} .../> a few dozen lines down, unconditionally.
-                  So this badge doesn't newly expose anything; it just
-                  makes the SAME already-visible fact visible sooner.
-                  Flagging for later: if you want the review restricted
-                  the way client/invoice data is, this needs its own
-                  can(role, 'viewClientReview') key, plus a redaction
-                  step on `project.clientRating` the same shape as
-                  `displayProject` above — I didn't add that myself
-                  since it would silently change who sees a review that
-                  everyone can already see today. */}
-              <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-fp-warning/10 text-fp-warning">
-                <Star className="w-3 h-3" />
-                {project.clientRating ? `${project.clientRating}/5` : 'No review yet'}
-              </span>
-            </div>
-            {project.description && (
-              <p className="text-fp-text-secondary text-sm mt-1.5 max-w-2xl leading-relaxed">
-                {project.description}
-              </p>
-            )}
-          </div>
-
-          {/* CHANGED — Portal quick-actions, now gated behind
-              canViewClient. The portal link embeds client.magicToken,
-              a live bypass credential straight into the client's
-              private portal — arguably MORE sensitive than the
-              client's name/email, so it gets at least the same gate. */}
-          {canViewClient && (
-            <div className="shrink-0 flex items-center gap-2">
-              <CopyButton
-                value={portalLink}
-                label="Copy portal link"
-                className="
-                  h-8 px-3 rounded-lg
-                  bg-fp-surface border border-fp-border
-                  text-fp-text-secondary hover:text-fp-text-primary
-                  hover:border-fp-border/80
-                "
-              />
-              <Link
-                href={portalLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open client portal for ${project.name}`}
-                className="
-                  inline-flex items-center gap-1.5
-                  h-8 px-3 rounded-lg
-                  bg-fp-accent text-black text-xs font-semibold
-                  hover:opacity-90 transition-opacity
-                "
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Open portal
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className='top-14 z-20
-        -mx-4 sm:-mx-6
-        px-4 sm:px-6
-        bg-fp-base/[.97] backdrop-blur-sm
-        border-b border-fp-border
-        mb-8' />
+      <ProjectHeader
+        name={project.name}
+        description={project.description}
+        status={status}
+        rating={project.clientRating}
+        client={clientInfo ? { name: project.client?.name, lastSeen: clientInfo.lastSeen } : null}
+        portalLink={portalLink}
+        hold={onHold ? { reason: holdReason, missingPreviousStatus: canResumeProject && !previousStatus } : null}
+        holdAction={showHoldAction ? (
+          <ProjectHoldControl
+            projectId={project.id}
+            onHold={onHold}
+            previousStatus={previousStatus}
+            reasonMax={HOLD_REASON_MAX}
+          />
+        ) : null}
+        holdRequestReview={pendingHoldRequest && (
+          <ProjectHoldRequestReview
+            key={pendingHoldRequest.id}
+            projectId={project.id}
+            request={pendingHoldRequest}
+            onHold={onHold}
+            canDecide={canDecideHoldRequest}
+          />
+        )}
+      />
 
       {/* WORKSPACE GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -440,6 +377,7 @@ export default async function ProjectPage({ params }) {
             />
             <MilestoneManager
               projectId={project.id}
+              onHold={onHold}
               initialMilestones={project.milestones}
               freelancerName={session.user.name}
               clientName={canViewClient ? (project.client?.name ?? 'Client') : 'Client'}
@@ -460,7 +398,7 @@ export default async function ProjectPage({ params }) {
               }
             />
 
-            <div className="bg-fp-surface border border-fp-border rounded-xl overflow-hidden">
+            <div className="bg-fp-surface border border-fp-border rounded-md overflow-hidden">
               {/* displayProject: webhook secret redacted for non-owners */}
               <ProjectTabs project={displayProject} permissions={permissions} />
             </div>
@@ -516,8 +454,15 @@ export default async function ProjectPage({ params }) {
           projectName={project.name}
           status={status}
           client={clientInfo}
+          settings={canManageProjectSettings && (
+            <ProjectScheduleSettings
+              projectId={project.id}
+              startDate={toDateInput(project.startDate)}
+              targetDeliveryDate={toDateInput(project.targetDeliveryDate)}
+            />
+          )}
           stats={{
-            startedLabel,
+            createdLabel,
             durationLabel: formatDuration(daysActive),
             progress,
             updates: project.updates.length,
@@ -566,10 +511,11 @@ export default async function ProjectPage({ params }) {
           panelId="requests"
           title="Client requests"
           description="Ask your client for answers or approvals, and see what is blocking the project."
-          className="sm:max-w-2xl"
+          className="max-w-none rounded-none sm:max-w-4xl sm:rounded-xl"
         >
           <ClientRequestsPanel
             projectId={project.id}
+            onHold={onHold}
             milestones={project.milestones.map((m) => ({ id: m.id, title: m.title }))}
             hasClient={Boolean(project.client)}
             permissions={permissions}

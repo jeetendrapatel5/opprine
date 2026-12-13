@@ -10,24 +10,18 @@
 // acceptInvite), not by posting directly to this collection, so this
 // file stays GET-only.
 
+import { withActiveSubscription } from '@/lib/billing/protect'
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
-import { requireWorkspaceMembership, listWorkspaceMembers } from '@/lib/workspace'
+import { listWorkspaceMembers } from '@/lib/workspace'
 import { handleApiError } from '@/lib/http-errors'
 
-export async function GET() {
+export const GET = withActiveSubscription(async (_request, _context, { membership: activeWorkspace }) => {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const membership = await requireWorkspaceMembership(session.user.id)
+    const membership = activeWorkspace
     const members = await listWorkspaceMembers(membership.workspaceId)
 
     return NextResponse.json({ members })
   } catch (error) {
     return handleApiError(error)
   }
-}
+})

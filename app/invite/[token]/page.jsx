@@ -101,7 +101,7 @@ export default async function InvitePage({ params }) {
               Create an account
             </Link>
             <Link
-              href={`/login?callbackUrl=${encodeURIComponent(`/invite/${token}`)}`}
+              href={`/signin?callbackUrl=${encodeURIComponent(`/invite/${token}`)}`}
               className="w-full inline-flex items-center justify-center h-9 px-4 rounded-lg bg-fp-surface border border-fp-border text-fp-text-secondary hover:text-fp-text-primary hover:border-fp-border/80 transition-colors text-sm font-medium"
             >
               I already have an account
