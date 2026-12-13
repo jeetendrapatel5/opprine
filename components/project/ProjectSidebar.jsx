@@ -30,7 +30,7 @@ import {
 
 // Class strings used more than once live here so every card and row
 // looks and behaves the same.
-const CARD = 'rounded-xl border border-fp-border bg-fp-surface'
+const CARD = 'rounded-md border border-fp-border bg-fp-surface'
 
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fp-accent/70'

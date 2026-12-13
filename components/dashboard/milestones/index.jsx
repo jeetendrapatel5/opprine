@@ -270,7 +270,7 @@ export default function MilestoneManager({
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
-    <div className="bg-fp-surface rounded-xl overflow-hidden">
+    <div className="bg-fp-surface rounded-md overflow-hidden">
 
       {/* ── HEADER ──
           Shows the section title + a live progress bar + completion percentage.
@@ -446,7 +446,7 @@ export default function MilestoneManager({
               disabled={isAdding}
               className="
                 flex-1 bg-fp-raised border border-fp-border text-fp-text-primary
-                text-xs rounded-lg px-3 py-2.5
+                text-xs rounded-md px-3 py-2.5
                 placeholder:text-fp-text-tertiary
                 focus:outline-none focus:ring-2 focus:ring-fp-accent/30 focus:border-fp-accent/50
                 disabled:opacity-50 transition-colors duration-150

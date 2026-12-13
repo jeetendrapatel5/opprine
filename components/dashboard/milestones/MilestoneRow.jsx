@@ -175,7 +175,7 @@ export default function MilestoneRow({
         onDrop={onDrop}
         onDragEnd={onDragEnd}
         className={`
-          rounded-xl overflow-hidden
+          rounded-md overflow-hidden
           transition-opacity duration-150
           ${isDragging ? 'opacity-40' : 'opacity-100'}
           ${isOver

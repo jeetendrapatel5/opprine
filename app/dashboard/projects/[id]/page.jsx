@@ -398,7 +398,7 @@ export default async function ProjectPage({ params }) {
               }
             />
 
-            <div className="bg-fp-surface border border-fp-border rounded-xl overflow-hidden">
+            <div className="bg-fp-surface border border-fp-border rounded-md overflow-hidden">
               {/* displayProject: webhook secret redacted for non-owners */}
               <ProjectTabs project={displayProject} permissions={permissions} />
             </div>

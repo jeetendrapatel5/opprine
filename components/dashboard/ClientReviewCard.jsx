@@ -35,7 +35,7 @@ export default function ClientReviewCard({ project }) {
   // ── Empty state: no review yet ─────────────────────────────────────────
   if (!hasReview) {
     return (
-      <div className="border border-dashed border-fp-border rounded-xl p-5 text-center">
+      <div className="border border-dashed border-fp-border rounded-md p-5 text-center">
         <div className="flex justify-center gap-0.5 mb-3">
           {[1, 2, 3, 4, 5].map((i) => (
             <Star key={i} className="w-4 h-4 text-fp-border" />
@@ -53,7 +53,7 @@ export default function ClientReviewCard({ project }) {
 
   // ── Review card ────────────────────────────────────────────────────────
   return (
-    <div className="bg-fp-surface border border-fp-border rounded-xl overflow-hidden">
+    <div className="bg-fp-surface border border-fp-border rounded-md overflow-hidden">
 
       {/* ── COLLAPSED HEADER ──
           Shows: live indicator + "Client Review" label + mini star rating.
